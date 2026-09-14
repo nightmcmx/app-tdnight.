@@ -1,0 +1,42 @@
+name: Compilar app nativa iOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v3
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
+
+      - name: Instalar dependencias web
+        run: npm install
+
+      - name: Compilar Vite (dist)
+        run: npm run build
+
+      - name: Sincronizar con Capacitor
+        run: npx cap sync ios
+
+      - name: Compilar Xcode a IPA (Sin firma)
+        run: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO archive -archivePath App.xcarchive
+          cd App.xcarchive/Products/Applications
+          mkdir Payload
+          cp -R App.app Payload/
+          zip -r ../../../../App.ipa Payload/
+          
+      - name: Entregar el archivo final
+        uses: actions/upload-artifact@v3
+        with:
+          name: Mi-App-iOS
+          path: ios/App/App.ipa
