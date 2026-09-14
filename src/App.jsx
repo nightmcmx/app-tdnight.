@@ -2043,7 +2043,7 @@ export default function App() {
             </>
           )}
 
-          {tab === "captura" && (
+{tab === "captura" && (
             <>
               <p className="greeting">Captura rápida</p>
               <p className="subline">Suelta la idea y sigue con lo tuyo.</p>
