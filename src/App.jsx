@@ -4,7 +4,22 @@ import {
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
 } from "lucide-react";
+function useLocalStorage(key, initialValue) {
+  const [value, setValue] = useState(() => {
+    try {
+      const item = window.localStorage.getItem(key);
+      return item ? JSON.parse(item) : initialValue;
+    } catch (error) {
+      return initialValue;
+    }
+  });
 
+  useEffect(() => {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  }, [key, value]);
+
+  return [value, setValue];
+}
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -1177,7 +1192,7 @@ export default function App() {
   const shuffleStep = () => advanceStep();
 
   // --- Captura rápida ---
-  const [thoughts, setThoughts] = useState([]);
+  const [thoughts, setThoughts] = useLocalStorage("mis-ideas", []);
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(true);
@@ -1221,7 +1236,7 @@ export default function App() {
   };
 
   // --- Notas ---
-  const [notes, setNotes] = useState([]);
+  const [notes, setNotes] = useLocalStorage("mis-notas", []);
   const [notesSubTab, setNotesSubTab] = useState("capturado");
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState(null);
