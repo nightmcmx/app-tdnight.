@@ -23,13 +23,12 @@ jobs:
       - name: Compilar Vite (dist)
         run: npm run build
 
-      - name: Sincronizar con Capacitor
-        run: npx cap sync ios
-
-      - name: Instalar CocoaPods (Dependencias de Apple)
+      - name: Generar iOS desde cero
         run: |
-          cd ios/App
-          pod install
+          rm -rf ios
+          npm install @capacitor/ios
+          npx cap add ios
+          npx cap sync ios
 
       - name: Compilar Xcode a IPA (Sin firma)
         run: |
