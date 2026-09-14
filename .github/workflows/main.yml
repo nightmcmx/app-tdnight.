@@ -33,7 +33,7 @@ jobs:
       - name: Compilar Xcode a IPA (Sin firma)
         run: |
           cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO archive -archivePath App.xcarchive
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO archive -archivePath App.xcarchive
           cd App.xcarchive/Products/Applications
           mkdir Payload
           cp -R App.app Payload/
