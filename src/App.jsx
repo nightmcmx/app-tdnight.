@@ -5,22 +5,7 @@ import {
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
 } from "lucide-react";
-function useLocalStorage(key, initialValue) {
-  const [value, setValue] = useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
-    } catch (error) {
-      return initialValue;
-    }
-  });
 
-  useEffect(() => {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  }, [key, value]);
-
-  return [value, setValue];
-}
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -33,6 +18,26 @@ const shuffleArray = (arr) => {
   }
   return a;
 };
+
+// ---------- Persistencia local (guardado en el propio teléfono) ----------
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+function loadLocal(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function saveLocal(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    // almacenamiento no disponible; la app sigue funcionando en memoria
+  }
+}
 
 // ---------- Inicio: pasos ----------
 const STEP_POOL = [
@@ -1161,131 +1166,41 @@ const GAMES = [
   { id: "busqueda", title: "Buscapalabras rápido", subtitle: "atención visual", Icon: Eye, Component: SearchGame },
 ];
 
+function AudioNoteItem({ nota, onDelete }) {
+  const [url, setUrl] = useState(null);
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(nota.audioBlob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [nota.audioBlob]);
+
+  return (
+    <div className="thought-item audio-note-item">
+      <div className="audio-note-head">
+        <span>🎙️ {nota.texto || "Nota de voz"}</span>
+        <button onClick={() => onDelete(nota.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+      </div>
+      {url && <audio controls src={url} className="audio-player" />}
+    </div>
+  );
+}
+
 // ===================================================================
 // APP
 // ===================================================================
 
 export default function App() {
-  // 1. Estados para controlar el audio
-  const [audioNotes, setAudioNotes] = useState([]);
-  const [isRecording, setIsRecording] = useState(false);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
-
-  // 2. Cargar audios guardados cuando abres la app
-  useEffect(() => {
-    localforage.getItem("mis-audios-grabados").then((savedAudios) => {
-      if (savedAudios) setAudioNotes(savedAudios);
-    });
-  }, []);
-
-// 3. Función dual: Graba audio y texto simultáneamente
-  const toggleGrabarYTranscribir = async () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    
-    if (isRecording) {
-      // APAGAR TODO
-      if (mediaRecorderRef.current) mediaRecorderRef.current.stop();
-      if (recognitionRef.current) recognitionRef.current.stop();
-      setIsRecording(false);
-      setListening(false);
-    } else {
-      // ENCENDER TODO
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const recorder = new MediaRecorder(stream);
-        audioChunksRef.current = [];
-
-        recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) audioChunksRef.current.push(e.data);
-        };
-
-        recorder.onstop = async () => {
-          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/mp4' }); 
-          
-          const nuevaNotaDeVoz = {
-            id: Date.now(),
-            audioBlob: audioBlob,
-            texto: draft // Guarda el texto que haya alcanzado a transcribir
-          };
-
-          const updatedAudios = [...audioNotes, nuevaNotaDeVoz];
-          setAudioNotes(updatedAudios);
-          await localforage.setItem("mis-audios-grabados", updatedAudios);
-          
-          setDraft(""); // Limpia el cuadro de texto
-          stream.getTracks().forEach(track => track.stop());
-        };
-
-        // Arranca grabación de audio
-        recorder.start();
-        mediaRecorderRef.current = recorder;
-        setIsRecording(true);
-
-        // Arranca transcripción de Apple
-        if (SR) {
-          const rec = new SR();
-          rec.lang = "es-ES";
-          rec.interimResults = false;
-          rec.onresult = (e) => {
-            const text = e.results[0][0].transcript;
-            setDraft((d) => (d ? d + " " + text : text));
-          };
-          rec.onerror = () => setIsRecording(false);
-          rec.onend = () => {
-            if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
-               mediaRecorderRef.current.stop();
-               setIsRecording(false);
-            }
-          };
-          recognitionRef.current = rec;
-          rec.start();
-        }
-      } catch (error) {
-        alert("¡No se pudo acceder al micrófono! Verifica los permisos en Configuración.");
-      }
-    }
-  };
-
-        // Cuando dejas de grabar, empaqueta el archivo y lo guarda
-        recorder.onstop = async () => {
-          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/mp4' }); // Empaqueta en formato iOS
-          
-          const nuevaNotaDeVoz = {
-            id: Date.now(),
-            audioBlob: audioBlob,
-            // ---> AQUÍ enlazas la variable de texto que usas para guardar la transcripción
-            texto: "El texto que tu app haya transcrito iría aquí..." 
-          };
-
-          // Lo guarda en la pantalla y directo a la memoria del iPhone
-          const updatedAudios = [...audioNotes, nuevaNotaDeVoz];
-          setAudioNotes(updatedAudios);
-          await localforage.setItem("mis-audios-grabados", updatedAudios);
-          
-          // Apaga la luz naranja del micrófono en el iPhone
-          stream.getTracks().forEach(track => track.stop());
-        };
-
-        // Arranca la grabación de audio
-        recorder.start();
-        mediaRecorderRef.current = recorder;
-        setIsRecording(true);
-
-        // ---> AQUÍ pones el código que ya tienes para iniciar tu reconocimiento de texto (ej. recognition.start() )
-
-      } catch (error) {
-        alert("¡No se pudo acceder al micrófono! Verifica los permisos en Configuración.");
-      }
-    }
-  };
   const [tab, setTab] = useState("inicio");
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(() => loadLocal("unpaso_dark", false));
+
+  const dailyStored = loadLocal("unpaso_daily", null);
+  const dailyValid = dailyStored && dailyStored.date === todayKey();
 
   // --- Inicio: siguiente paso ---
   const [current, setCurrent] = useState(STEP_POOL[0]);
   const [recentTasks, setRecentTasks] = useState([STEP_POOL[0].task]);
-  const [completedToday, setCompletedToday] = useState(0);
+  const [completedToday, setCompletedToday] = useState(dailyValid ? dailyStored.completedToday : 0);
   const [celebrate, setCelebrate] = useState(false);
 
   const advanceStep = () => {
@@ -1306,15 +1221,28 @@ export default function App() {
   const shuffleStep = () => advanceStep();
 
   // --- Captura rápida ---
-  const [thoughts, setThoughts] = useLocalStorage("mis-ideas", []);
+  const [thoughts, setThoughts] = useState(() => loadLocal("unpaso_thoughts", []));
   const [draft, setDraft] = useState("");
-  const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(true);
   const recognitionRef = useRef(null);
+
+  // --- Notas de voz: graba audio real + transcribe al mismo tiempo ---
+  const AUDIO_NOTES_KEY = "unpaso_audio_notes";
+  const [audioNotes, setAudioNotes] = useState([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const transcriptRef = useRef("");
 
   useEffect(() => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     setMicSupported(!!SR);
+  }, []);
+
+  useEffect(() => {
+    localforage.getItem(AUDIO_NOTES_KEY).then((saved) => {
+      if (saved) setAudioNotes(saved);
+    }).catch(() => {});
   }, []);
 
   const saveThought = () => {
@@ -1326,31 +1254,74 @@ export default function App() {
 
   const removeThought = (id) => setThoughts((t) => t.filter((x) => x.id !== id));
 
-  const toggleListening = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
-    if (listening) {
-      recognitionRef.current && recognitionRef.current.stop();
-      setListening(false);
+  const removeAudioNote = (id) => {
+    setAudioNotes((prev) => {
+      const updated = prev.filter((n) => n.id !== id);
+      localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
+      return updated;
+    });
+  };
+
+  const toggleGrabarYTranscribir = async () => {
+    if (isRecording) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
+      if (recognitionRef.current) recognitionRef.current.stop();
+      setIsRecording(false);
       return;
     }
-    const rec = new SR();
-    rec.lang = "es-ES";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (e) => {
-      const text = e.results[0][0].transcript;
-      setDraft((d) => (d ? d + " " + text : text));
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    recognitionRef.current = rec;
-    setListening(true);
-    rec.start();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      transcriptRef.current = "";
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/mp4" });
+        const nuevaNota = { id: Date.now(), audioBlob, texto: transcriptRef.current.trim() };
+        setAudioNotes((prev) => {
+          const updated = [nuevaNota, ...prev];
+          localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
+          return updated;
+        });
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        const rec = new SR();
+        rec.lang = "es-ES";
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.onresult = (e) => {
+          let text = "";
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            text += e.results[i][0].transcript + " ";
+          }
+          transcriptRef.current += text;
+        };
+        rec.onerror = () => {};
+        recognitionRef.current = rec;
+        rec.start();
+      }
+
+      setIsRecording(true);
+    } catch (error) {
+      alert("No se pudo acceder al micrófono. Revisa los permisos en Ajustes.");
+    }
   };
 
   // --- Notas ---
-  const [notes, setNotes] = useLocalStorage("mis-notas", []);
+  const [notes, setNotes] = useState(() => loadLocal("unpaso_notes", []));
   const [notesSubTab, setNotesSubTab] = useState("capturado");
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState(null);
@@ -1444,7 +1415,7 @@ export default function App() {
   const [duration, setDuration] = useState(25);
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
-  const [focusMinutesToday, setFocusMinutesToday] = useState(0);
+  const [focusMinutesToday, setFocusMinutesToday] = useState(dailyValid ? dailyStored.focusMinutesToday : 0);
   const intervalRef = useRef(null);
 
   useEffect(() => {
@@ -1486,6 +1457,14 @@ export default function App() {
   const [gameView, setGameView] = useState("menu");
   const activeGame = GAMES.find((g) => g.id === gameView);
 
+  // --- Guardado local automático ---
+  useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
+  useEffect(() => { saveLocal("unpaso_thoughts", thoughts); }, [thoughts]);
+  useEffect(() => { saveLocal("unpaso_notes", notes); }, [notes]);
+  useEffect(() => {
+    saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
+  }, [completedToday, focusMinutesToday]);
+
   return (
     <div className={`page ${dark ? "dark" : ""}`}>
       <style>{`
@@ -1524,50 +1503,28 @@ export default function App() {
         * { box-sizing: border-box; }
 
         .page {
-          min-height: 100%;
+          min-height: 100dvh;
           width: 100%;
           background: var(--backdrop);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 32px 16px;
           font-family: 'Sora', sans-serif;
           color: var(--ink);
           transition: background 0.3s ease, color 0.3s ease;
         }
 
         .phone {
-          width: 380px;
-          max-width: 100%;
-          height: 760px;
-          max-height: 92vh;
+          width: 100%;
+          min-height: 100dvh;
           background: var(--paper);
-          border-radius: 40px;
-          border: 1px solid var(--line);
-          box-shadow: 0 30px 60px -20px rgba(43,42,51,0.35);
           display: flex;
           flex-direction: column;
-          overflow: hidden;
           position: relative;
           transition: background 0.3s ease, border-color 0.3s ease;
         }
 
-        .notch {
-          width: 90px;
-          height: 22px;
-          background: #15140F;
-          border-radius: 0 0 16px 16px;
-          position: absolute;
-          top: 0;
-          left: 50%;
-          transform: translateX(-50%);
-          z-index: 5;
-        }
-
         .theme-toggle {
           position: absolute;
-          top: 16px;
-          right: 16px;
+          top: max(16px, env(safe-area-inset-top));
+          right: max(16px, env(safe-area-inset-right));
           width: 34px;
           height: 34px;
           border-radius: 50%;
@@ -1585,7 +1542,8 @@ export default function App() {
         .screen {
           flex: 1;
           overflow-y: auto;
-          padding: 40px 24px 16px 24px;
+          -webkit-overflow-scrolling: touch;
+          padding: max(24px, calc(env(safe-area-inset-top) + 16px)) max(20px, env(safe-area-inset-right)) 16px max(20px, env(safe-area-inset-left));
           display: flex;
           flex-direction: column;
         }
@@ -1775,10 +1733,10 @@ export default function App() {
         .note-actions button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 2px; }
 
         .note-editor { display: flex; flex-direction: column; gap: 10px; }
-        .note-title-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 14px; font-weight: 600; color: var(--ink); outline: none; }
+        .note-title-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 600; color: var(--ink); outline: none; }
         .note-body-row { display: flex; gap: 8px; align-items: flex-start; }
-        .note-body-input { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 13.5px; color: var(--ink); outline: none; resize: vertical; }
-        .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: 13px; color: var(--ink); outline: none; }
+        .note-body-input { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; resize: vertical; }
+        .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; }
 
         .swatch-row { display: flex; gap: 8px; }
         .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
@@ -1791,7 +1749,7 @@ export default function App() {
 
         /* Captura */
         .capture-box { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 14px; display: flex; align-items: flex-end; gap: 10px; }
-        .capture-input { flex: 1; border: none; outline: none; resize: none; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); min-height: 22px; max-height: 90px; background: transparent; }
+        .capture-input { flex: 1; border: none; outline: none; resize: none; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); min-height: 22px; max-height: 90px; background: transparent; }
         .capture-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
 
         .icon-btn { border: none; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
@@ -1810,6 +1768,10 @@ export default function App() {
         .thought-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }
         .thought-item { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; font-size: 13.5px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
         .thought-item button { background: none; border: none; color: var(--ink-soft); cursor: pointer; flex-shrink: 0; padding: 2px; }
+
+        .audio-note-item { flex-direction: column; align-items: stretch; gap: 8px; }
+        .audio-note-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; font-size: 12.5px; }
+        .audio-player { width: 100%; height: 36px; }
 
         .empty-state { text-align: center; color: var(--ink-soft); font-size: 13px; margin-top: 40px; line-height: 1.6; }
 
@@ -1854,7 +1816,6 @@ export default function App() {
       `}</style>
 
       <div className="phone">
-        <div className="notch" />
         <button className="theme-toggle" onClick={() => setDark((d) => !d)} aria-label="Cambiar a modo claro u oscuro">
           {dark ? <Sun size={16} /> : <Moon size={16} />}
         </button>
@@ -2043,7 +2004,7 @@ export default function App() {
             </>
           )}
 
-{tab === "captura" && (
+          {tab === "captura" && (
             <>
               <p className="greeting">Captura rápida</p>
               <p className="subline">Suelta la idea y sigue con lo tuyo.</p>
@@ -2057,46 +2018,30 @@ export default function App() {
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveThought(); } }}
                   rows={1}
                 />
-                <button 
-                  className={`icon-btn mic ${isRecording ? "listening" : ""}`} 
-                  onClick={toggleGrabarYTranscribir} 
-                  aria-label="Dictar y Grabar"
+                <button
+                  className={`icon-btn mic ${isRecording ? "listening" : ""}`}
+                  onClick={toggleGrabarYTranscribir}
+                  aria-label="Grabar nota de voz"
                 >
                   <Mic size={17} />
                 </button>
                 <button className="icon-btn send" onClick={saveThought} aria-label="Guardar"><Send size={16} /></button>
               </div>
-              {!micSupported && <p className="mic-note">El dictado por voz no está disponible aquí — escribe tu idea arriba.</p>}
+              {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
               {micSupported && <div style={{ marginBottom: 20 }} />}
 
               <div className="thought-list">
                 {thoughts.length === 0 && audioNotes.length === 0 && (
                   <p className="empty-state">Aquí van a aparecer las ideas que captures.<br />Ninguna se pierde, ninguna se organiza sola — solo se guarda.</p>
                 )}
-                
-                {/* 1. Imprime las notas de texto puro */}
                 {thoughts.map((t) => (
                   <div className="thought-item" key={t.id}>
                     <span>{t.text}</span>
                     <button onClick={() => removeThought(t.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
                   </div>
                 ))}
-
-                {/* 2. Imprime los audios grabados con su reproductor nativo */}
-                {audioNotes.map((nota) => (
-                  <div className="thought-item" key={nota.id} style={{ flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-start' }}>
-                      <span style={{ fontSize: '12px', opacity: 0.8 }}>🎙️ Nota de voz: {nota.texto}</span>
-                      <button onClick={async () => {
-                        const filtrados = audioNotes.filter(a => a.id !== nota.id);
-                        setAudioNotes(filtrados);
-                        await localforage.setItem("mis-audios-grabados", filtrados);
-                      }} aria-label="Eliminar"><Trash2 size={15} /></button>
-                    </div>
-                    {nota.audioBlob && (
-                      <audio controls src={URL.createObjectURL(nota.audioBlob)} style={{ width: '100%', height: '36px' }}></audio>
-                    )}
-                  </div>
+                {audioNotes.map((n) => (
+                  <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
                 ))}
               </div>
             </>
