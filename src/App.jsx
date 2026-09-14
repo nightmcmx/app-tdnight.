@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import localforage from "localforage";
 import {
   Home, Mic, Timer as TimerIcon, Sparkles, Check, Shuffle, Play, Pause, RotateCcw,
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
@@ -1165,6 +1166,119 @@ const GAMES = [
 // ===================================================================
 
 export default function App() {
+  // 1. Estados para controlar el audio
+  const [audioNotes, setAudioNotes] = useState([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+
+  // 2. Cargar audios guardados cuando abres la app
+  useEffect(() => {
+    localforage.getItem("mis-audios-grabados").then((savedAudios) => {
+      if (savedAudios) setAudioNotes(savedAudios);
+    });
+  }, []);
+
+// 3. Función dual: Graba audio y texto simultáneamente
+  const toggleGrabarYTranscribir = async () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    
+    if (isRecording) {
+      // APAGAR TODO
+      if (mediaRecorderRef.current) mediaRecorderRef.current.stop();
+      if (recognitionRef.current) recognitionRef.current.stop();
+      setIsRecording(false);
+      setListening(false);
+    } else {
+      // ENCENDER TODO
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        audioChunksRef.current = [];
+
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunksRef.current.push(e.data);
+        };
+
+        recorder.onstop = async () => {
+          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/mp4' }); 
+          
+          const nuevaNotaDeVoz = {
+            id: Date.now(),
+            audioBlob: audioBlob,
+            texto: draft // Guarda el texto que haya alcanzado a transcribir
+          };
+
+          const updatedAudios = [...audioNotes, nuevaNotaDeVoz];
+          setAudioNotes(updatedAudios);
+          await localforage.setItem("mis-audios-grabados", updatedAudios);
+          
+          setDraft(""); // Limpia el cuadro de texto
+          stream.getTracks().forEach(track => track.stop());
+        };
+
+        // Arranca grabación de audio
+        recorder.start();
+        mediaRecorderRef.current = recorder;
+        setIsRecording(true);
+
+        // Arranca transcripción de Apple
+        if (SR) {
+          const rec = new SR();
+          rec.lang = "es-ES";
+          rec.interimResults = false;
+          rec.onresult = (e) => {
+            const text = e.results[0][0].transcript;
+            setDraft((d) => (d ? d + " " + text : text));
+          };
+          rec.onerror = () => setIsRecording(false);
+          rec.onend = () => {
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+               mediaRecorderRef.current.stop();
+               setIsRecording(false);
+            }
+          };
+          recognitionRef.current = rec;
+          rec.start();
+        }
+      } catch (error) {
+        alert("¡No se pudo acceder al micrófono! Verifica los permisos en Configuración.");
+      }
+    }
+  };
+
+        // Cuando dejas de grabar, empaqueta el archivo y lo guarda
+        recorder.onstop = async () => {
+          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/mp4' }); // Empaqueta en formato iOS
+          
+          const nuevaNotaDeVoz = {
+            id: Date.now(),
+            audioBlob: audioBlob,
+            // ---> AQUÍ enlazas la variable de texto que usas para guardar la transcripción
+            texto: "El texto que tu app haya transcrito iría aquí..." 
+          };
+
+          // Lo guarda en la pantalla y directo a la memoria del iPhone
+          const updatedAudios = [...audioNotes, nuevaNotaDeVoz];
+          setAudioNotes(updatedAudios);
+          await localforage.setItem("mis-audios-grabados", updatedAudios);
+          
+          // Apaga la luz naranja del micrófono en el iPhone
+          stream.getTracks().forEach(track => track.stop());
+        };
+
+        // Arranca la grabación de audio
+        recorder.start();
+        mediaRecorderRef.current = recorder;
+        setIsRecording(true);
+
+        // ---> AQUÍ pones el código que ya tienes para iniciar tu reconocimiento de texto (ej. recognition.start() )
+
+      } catch (error) {
+        alert("¡No se pudo acceder al micrófono! Verifica los permisos en Configuración.");
+      }
+    }
+  };
   const [tab, setTab] = useState("inicio");
   const [dark, setDark] = useState(false);
 
@@ -1943,20 +2057,45 @@ export default function App() {
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveThought(); } }}
                   rows={1}
                 />
-                <button className={`icon-btn mic ${listening ? "listening" : ""}`} onClick={toggleListening} aria-label="Dictar"><Mic size={17} /></button>
+                <button 
+                  className={`icon-btn mic ${isRecording ? "listening" : ""}`} 
+                  onClick={toggleGrabarYTranscribir} 
+                  aria-label="Dictar y Grabar"
+                >
+                  <Mic size={17} />
+                </button>
                 <button className="icon-btn send" onClick={saveThought} aria-label="Guardar"><Send size={16} /></button>
               </div>
               {!micSupported && <p className="mic-note">El dictado por voz no está disponible aquí — escribe tu idea arriba.</p>}
               {micSupported && <div style={{ marginBottom: 20 }} />}
 
               <div className="thought-list">
-                {thoughts.length === 0 && (
+                {thoughts.length === 0 && audioNotes.length === 0 && (
                   <p className="empty-state">Aquí van a aparecer las ideas que captures.<br />Ninguna se pierde, ninguna se organiza sola — solo se guarda.</p>
                 )}
+                
+                {/* 1. Imprime las notas de texto puro */}
                 {thoughts.map((t) => (
                   <div className="thought-item" key={t.id}>
                     <span>{t.text}</span>
                     <button onClick={() => removeThought(t.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+                  </div>
+                ))}
+
+                {/* 2. Imprime los audios grabados con su reproductor nativo */}
+                {audioNotes.map((nota) => (
+                  <div className="thought-item" key={nota.id} style={{ flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-start' }}>
+                      <span style={{ fontSize: '12px', opacity: 0.8 }}>🎙️ Nota de voz: {nota.texto}</span>
+                      <button onClick={async () => {
+                        const filtrados = audioNotes.filter(a => a.id !== nota.id);
+                        setAudioNotes(filtrados);
+                        await localforage.setItem("mis-audios-grabados", filtrados);
+                      }} aria-label="Eliminar"><Trash2 size={15} /></button>
+                    </div>
+                    {nota.audioBlob && (
+                      <audio controls src={URL.createObjectURL(nota.audioBlob)} style={{ width: '100%', height: '36px' }}></audio>
+                    )}
                   </div>
                 ))}
               </div>
