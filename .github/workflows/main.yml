@@ -26,6 +26,11 @@ jobs:
       - name: Sincronizar con Capacitor
         run: npx cap sync ios
 
+      - name: Instalar CocoaPods (Dependencias de Apple)
+        run: |
+          cd ios/App
+          pod install
+
       - name: Compilar Xcode a IPA (Sin firma)
         run: |
           cd ios/App
