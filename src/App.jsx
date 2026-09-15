@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import localforage from "localforage";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import {
   Home, Mic, Timer as TimerIcon, Sparkles, Check, Shuffle, Play, Pause, RotateCcw,
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
+  Music2, GraduationCap, HeartPulse, Wallet,
 } from "lucide-react";
 
 // ---------- Helpers ----------
@@ -37,6 +39,12 @@ function saveLocal(key, value) {
   } catch (e) {
     // almacenamiento no disponible; la app sigue funcionando en memoria
   }
+}
+
+function usePersistentNumber(key, initial) {
+  const [value, setValue] = useState(() => loadLocal(key, initial));
+  useEffect(() => { saveLocal(key, value); }, [value, key]);
+  return [value, setValue];
 }
 
 // ---------- Inicio: pasos ----------
@@ -88,6 +96,7 @@ function pickNext(excludeTasks) {
 
 // ---------- Notas ----------
 const NOTE_COLOR_OPTIONS = ["none", "sage", "coral", "amber", "mist", "rose", "sky"];
+const NOTE_CATEGORIES = ["Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas"];
 
 function noteColorHex(key, dark) {
   const map = {
@@ -133,7 +142,7 @@ function SequenceGame() {
   const [userPos, setUserPos] = useState(0);
   const [showingIndex, setShowingIndex] = useState(-1);
   const [status, setStatus] = useState("idle");
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_secuencia", 0);
 
   const play = async (seq) => {
     setStatus("showing");
@@ -208,7 +217,7 @@ function FocusGame() {
   const [oddChar, setOddChar] = useState("M");
   const [oddIndex, setOddIndex] = useState(0);
   const [score, setScore] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_enfoqueRapido", 0);
   const [status, setStatus] = useState("playing");
   const [timeLeft, setTimeLeft] = useState(100);
   const intervalRef = useRef(null);
@@ -226,15 +235,17 @@ function FocusGame() {
 
   useEffect(() => {
     if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const skill = Math.min(Math.floor((best || 0) / 5), 4);
+    const decay = Math.min(2 + Math.floor(score / 4) + Math.floor(skill / 2), 5);
     intervalRef.current = setInterval(() => {
       setTimeLeft((t) => {
-        if (t <= 2) {
+        if (t <= decay) {
           clearInterval(intervalRef.current);
           setStatus("ended");
           setBest((b) => Math.max(b, score));
           return 0;
         }
-        return t - 2;
+        return t - decay;
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
@@ -287,12 +298,14 @@ function MathGame() {
   const [choices, setChoices] = useState([0, 0]);
   const [correctIdx, setCorrectIdx] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_claridad", 0);
   const [status, setStatus] = useState("playing");
 
   const newRound = () => {
     const o = pickRandom(["+", "-", "×"]);
-    let x = randInt(1, 12), y = randInt(1, 12);
+    const skill = Math.min(Math.floor((best || 0) / 5), 6);
+    const range = Math.min(12 + streak * 2 + skill * 2, 60);
+    let x = randInt(1, range), y = randInt(1, range);
     if (o === "-" && y > x) [x, y] = [y, x];
     const correct = o === "+" ? x + y : o === "-" ? x - y : x * y;
     let wrong = correct + (Math.random() < 0.5 ? 1 : -1) * randInt(1, 3);
@@ -337,21 +350,32 @@ function MathGame() {
 }
 
 function PairsGame() {
+  const [bestMoves, setBestMoves] = usePersistentNumber("unpaso_best_parejas", null);
+  const [level, setLevel] = useState(() => {
+    if (bestMoves === null) return 0;
+    if (bestMoves <= 10) return 2;
+    if (bestMoves <= 14) return 1;
+    return 0;
+  });
+
+  const pairsCount = () => Math.min(6 + level, 8);
+
   const buildDeck = () => {
-    const chosen = shuffleArray(EMOJI_SET).slice(0, 6);
+    const n = pairsCount();
+    const chosen = shuffleArray(EMOJI_SET).slice(0, n);
     return shuffleArray([...chosen, ...chosen]).map((symbol, i) => ({ id: i, symbol, matched: false }));
   };
 
   const [cards, setCards] = useState(buildDeck);
   const [flipped, setFlipped] = useState([]);
   const [moves, setMoves] = useState(0);
-  const [bestMoves, setBestMoves] = useState(null);
   const [status, setStatus] = useState("playing");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (cards.length > 0 && cards.every((c) => c.matched) && status === "playing") {
       setBestMoves((b) => (b === null ? moves : Math.min(b, moves)));
+      setLevel((l) => Math.min(l + 1, 2));
       setStatus("ended");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -411,16 +435,20 @@ function PairsGame() {
 }
 
 function WordGame() {
-  const buildRound = () => {
-    const word = pickRandom(WORD_BANK);
+  const [best, setBest] = usePersistentNumber("unpaso_best_palabra", 0);
+  const [streak, setStreak] = useState(0);
+
+  const buildRound = (currentStreak) => {
+    const skill = Math.min(Math.floor((best || 0) / 3), 6);
+    const maxLen = Math.min(5 + (currentStreak || 0) + skill, 14);
+    const pool = WORD_BANK.filter((w) => w.length <= maxLen);
+    const word = pickRandom(pool.length > 0 ? pool : WORD_BANK);
     const letters = shuffleArray(word.split("")).map((ch, i) => ({ id: i, ch, used: false }));
     return { word, letters };
   };
 
-  const [round, setRound] = useState(buildRound);
+  const [round, setRound] = useState(() => buildRound(0));
   const [userSeq, setUserSeq] = useState([]);
-  const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
   const [status, setStatus] = useState("playing");
 
@@ -436,7 +464,7 @@ function WordGame() {
       if (nextSeq.join("") === round.word) {
         setStreak((s) => s + 1);
         setWrongCount(0);
-        setTimeout(() => { setRound(buildRound()); setUserSeq([]); }, 500);
+        setTimeout(() => { setRound(buildRound(streak + 1)); setUserSeq([]); }, 500);
       } else {
         const nw = wrongCount + 1;
         setWrongCount(nw);
@@ -453,7 +481,7 @@ function WordGame() {
     }
   };
 
-  const restart = () => { setRound(buildRound()); setUserSeq([]); setStreak(0); setWrongCount(0); setStatus("playing"); };
+  const restart = () => { setRound(buildRound(0)); setUserSeq([]); setStreak(0); setWrongCount(0); setStatus("playing"); };
 
   return (
     <div className="game-stage">
@@ -492,16 +520,21 @@ function FlashNumberGame() {
   const [correctIdx, setCorrectIdx] = useState(0);
   const [phase, setPhase] = useState("showing");
   const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_flash", 0);
   const [status, setStatus] = useState("playing");
 
   const round = async () => {
-    const n = randInt(100, 999);
+    const skill = Math.min(Math.floor((best || 0) / 4), 4);
+    const digits = Math.min(3 + Math.floor(streak / 3) + Math.floor(skill / 2), 6);
+    const lo = Math.pow(10, digits - 1);
+    const hi = Math.pow(10, digits) - 1;
+    const n = randInt(lo, hi);
     setNumber(n);
     setPhase("showing");
     await sleep(1300);
-    const wrong1 = n + randInt(1, 20) * (Math.random() < 0.5 ? 1 : -1);
-    const wrong2 = n + randInt(21, 40) * (Math.random() < 0.5 ? 1 : -1);
+    const spread = Math.max(20, Math.floor(hi * 0.03));
+    const wrong1 = n + randInt(1, spread) * (Math.random() < 0.5 ? 1 : -1);
+    const wrong2 = n + randInt(spread + 1, spread * 2) * (Math.random() < 0.5 ? 1 : -1);
     const opts = shuffleArray([n, wrong1, wrong2]);
     setChoices(opts);
     setCorrectIdx(opts.indexOf(n));
@@ -552,14 +585,17 @@ function LynxGame() {
   const [oddColor, setOddColor] = useState(LYNX_BASES[0]);
   const [oddIndex, setOddIndex] = useState(0);
   const [score, setScore] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_lince", 0);
   const [status, setStatus] = useState("playing");
   const [timeLeft, setTimeLeft] = useState(100);
   const intervalRef = useRef(null);
 
   const newRound = () => {
+    const skill = Math.min(Math.floor((best || 0) / 4), 5);
+    const difficulty = score + skill;
+    const shifts = difficulty >= 8 ? [10, -10, 13, -13] : difficulty >= 4 ? [14, -14, 18, -18] : [20, -20, 26, -26];
     const base = pickRandom(LYNX_BASES);
-    const amt = pickRandom([20, -20, 26, -26]);
+    const amt = pickRandom(shifts);
     setBaseColor(base);
     setOddColor(shiftLightness(base, amt));
     setOddIndex(randInt(0, 8));
@@ -570,10 +606,11 @@ function LynxGame() {
 
   useEffect(() => {
     if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const decay = Math.min(2 + Math.floor(score / 5), 4);
     intervalRef.current = setInterval(() => {
       setTimeLeft((t) => {
-        if (t <= 2) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, score)); return 0; }
-        return t - 2;
+        if (t <= decay) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, score)); return 0; }
+        return t - decay;
       });
     }, 130);
     return () => clearInterval(intervalRef.current);
@@ -621,7 +658,7 @@ function LynxGame() {
 function ReactionGame() {
   const [phase, setPhase] = useState("idle");
   const [lastMs, setLastMs] = useState(null);
-  const [bestMs, setBestMs] = useState(null);
+  const [bestMs, setBestMs] = usePersistentNumber("unpaso_best_reaccion", null);
   const timeoutRef = useRef(null);
   const startTimeRef = useRef(0);
 
@@ -671,20 +708,26 @@ function ReactionGame() {
 function ClassifierGame() {
   const [num, setNum] = useState(0);
   const [score, setScore] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_clasificador", 0);
   const [status, setStatus] = useState("playing");
   const [timeLeft, setTimeLeft] = useState(100);
   const intervalRef = useRef(null);
 
-  const newRound = () => { setNum(randInt(1, 99)); setTimeLeft(100); };
+  const newRound = () => {
+    const skill = Math.min(Math.floor((best || 0) / 6), 5);
+    const range = Math.min(99 + score * 8 + skill * 10, 999);
+    setNum(randInt(1, range));
+    setTimeLeft(100);
+  };
   useEffect(() => { newRound(); }, []);
 
   useEffect(() => {
     if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const decay = Math.min(3 + Math.floor(score / 5), 5);
     intervalRef.current = setInterval(() => {
       setTimeLeft((t) => {
-        if (t <= 2) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, score)); return 0; }
-        return t - 3;
+        if (t <= decay) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, score)); return 0; }
+        return t - decay;
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
@@ -730,7 +773,7 @@ function DigitSpanGame() {
   const [userPos, setUserPos] = useState(0);
   const [current, setCurrent] = useState(null);
   const [status, setStatus] = useState("idle");
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_digitos", 0);
 
   const play = async (seq) => {
     setStatus("showing");
@@ -799,7 +842,7 @@ function PathGame() {
   const [userPos, setUserPos] = useState(0);
   const [litIndex, setLitIndex] = useState(-1);
   const [status, setStatus] = useState("idle");
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_camino", 0);
 
   const play = async (seq) => {
     setStatus("showing");
@@ -872,14 +915,16 @@ function SprintMathGame() {
   const [choices, setChoices] = useState([0, 0]);
   const [correctIdx, setCorrectIdx] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_sprint", 0);
   const [status, setStatus] = useState("playing");
   const [timeLeft, setTimeLeft] = useState(100);
   const intervalRef = useRef(null);
 
   const newRound = () => {
     const o = pickRandom(["+", "-"]);
-    let x = randInt(1, 20), y = randInt(1, 20);
+    const skill = Math.min(Math.floor((best || 0) / 5), 5);
+    const range = Math.min(20 + streak * 3 + skill * 3, 99);
+    let x = randInt(1, range), y = randInt(1, range);
     if (o === "-" && y > x) [x, y] = [y, x];
     const correct = o === "+" ? x + y : x - y;
     let wrong = correct + (Math.random() < 0.5 ? 1 : -1) * randInt(1, 4);
@@ -944,7 +989,7 @@ function ColorMemoryGame() {
   const [choices, setChoices] = useState([]);
   const [correctKey, setCorrectKey] = useState("sage");
   const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_colores", 0);
   const [status, setStatus] = useState("playing");
 
   const COLOR_NAMES = { sage: "Salvia", coral: "Coral", amber: "Ámbar", mist: "Bruma" };
@@ -953,7 +998,9 @@ function ColorMemoryGame() {
     const g = Array.from({ length: 6 }).map(() => pickRandom(TILE_COLORS));
     setGrid(g);
     setPhase("showing");
-    await sleep(1500);
+    const skill = Math.min(Math.floor((best || 0) / 4), 4);
+    const viewTime = Math.max(700, 1500 - streak * 80 - skill * 60);
+    await sleep(viewTime);
     const t = randInt(0, 5);
     const correct = g[t];
     const others = shuffleArray(TILE_COLORS.filter((k) => k !== correct)).slice(0, 2);
@@ -1017,11 +1064,13 @@ function PatternGame() {
   const [correctKey, setCorrectKey] = useState("sage");
   const [choices, setChoices] = useState([]);
   const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_patrones", 0);
   const [status, setStatus] = useState("playing");
 
   const newRound = () => {
-    const unitLen = randInt(2, 3);
+    const skill = Math.min(Math.floor((best || 0) / 4), 3);
+    const maxUnit = Math.min(3 + Math.floor(streak / 4) + Math.floor(skill / 2), 4);
+    const unitLen = randInt(2, maxUnit);
     const unit = shuffleArray(TILE_COLORS).slice(0, unitLen);
     const shown = Array.from({ length: 6 }).map((_, i) => unit[i % unitLen]);
     const correct = unit[6 % unitLen];
@@ -1075,7 +1124,7 @@ function SearchGame() {
   const [targetCount, setTargetCount] = useState(0);
   const [choices, setChoices] = useState([]);
   const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(0);
+  const [best, setBest] = usePersistentNumber("unpaso_best_busqueda", 0);
   const [status, setStatus] = useState("playing");
   const [timeLeft, setTimeLeft] = useState(100);
   const [roundId, setRoundId] = useState(0);
@@ -1083,7 +1132,9 @@ function SearchGame() {
 
   const newRound = () => {
     const [t, d] = shuffleArray(EMOJI_SET).slice(0, 2);
-    const count = randInt(2, 6);
+    const skill = Math.min(Math.floor((best || 0) / 4), 4);
+    const maxCount = Math.min(6 + Math.floor(streak / 2) + skill, 10);
+    const count = randInt(2, maxCount);
     const arr = Array.from({ length: 16 }).map((_, i) => (i < count ? t : d));
     setGrid(shuffleArray(arr));
     setTarget(t);
@@ -1093,7 +1144,7 @@ function SearchGame() {
     while (wrongOpts.size < 2 && guard < 30) {
       guard++;
       const w = count + pickRandom([-2, -1, 1, 2]);
-      if (w >= 1 && w <= 8 && w !== count) wrongOpts.add(w);
+      if (w >= 1 && w <= 12 && w !== count) wrongOpts.add(w);
     }
     setChoices(shuffleArray([count, ...wrongOpts]));
     setTimeLeft(100);
@@ -1104,10 +1155,11 @@ function SearchGame() {
 
   useEffect(() => {
     if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const decay = Math.min(2 + Math.floor(streak / 4), 4);
     intervalRef.current = setInterval(() => {
       setTimeLeft((t) => {
-        if (t <= 2) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, streak)); return 0; }
-        return t - 2;
+        if (t <= decay) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, streak)); return 0; }
+        return t - decay;
       });
     }, 130);
     return () => clearInterval(intervalRef.current);
@@ -1184,6 +1236,642 @@ function AudioNoteItem({ nota, onDelete }) {
       {url && <audio controls src={url} className="audio-player" />}
     </div>
   );
+}
+
+// ===================================================================
+// Utilidades de fecha compartidas
+// ===================================================================
+function todayISO() { return new Date().toISOString().slice(0, 10); }
+
+function daysBetween(a, b) {
+  const d1 = new Date(a + "T00:00:00");
+  const d2 = new Date(b + "T00:00:00");
+  return Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+}
+
+function deadlineInfo(dateStr) {
+  if (!dateStr) return null;
+  const diff = daysBetween(todayISO(), dateStr);
+  if (diff < 0) return { text: `Venció hace ${Math.abs(diff)} día${Math.abs(diff) === 1 ? "" : "s"}`, urgent: true };
+  if (diff === 0) return { text: "Vence hoy", urgent: true };
+  if (diff <= 3) return { text: `Vence en ${diff} día${diff === 1 ? "" : "s"}`, urgent: true };
+  return { text: `Vence en ${diff} días`, urgent: false };
+}
+
+function progressInfo(dateStr) {
+  if (!dateStr) return "Aún no marcas avance";
+  const diff = daysBetween(dateStr, todayISO());
+  if (diff <= 0) return "Avanzaste hoy";
+  if (diff === 1) return "Avanzaste ayer";
+  return `Sin avance hace ${diff} días`;
+}
+
+// ===================================================================
+// MÚSICA / PRODUCCIÓN
+// ===================================================================
+function MusicaTab({ onBack }) {
+  const [projects, setProjects] = useState(() => loadLocal("unpaso_music_projects", []));
+  useEffect(() => { saveLocal("unpaso_music_projects", projects); }, [projects]);
+
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState("");
+  const [deadline, setDeadline] = useState("");
+
+  const addProject = () => {
+    if (!name.trim()) return;
+    setProjects((p) => [{ id: Date.now(), name: name.trim(), deadline: deadline || null, lastProgress: null }, ...p]);
+    setName(""); setDeadline(""); setShowForm(false);
+  };
+
+  const markProgress = (id) => setProjects((p) => p.map((x) => (x.id === id ? { ...x, lastProgress: todayISO() } : x)));
+  const deleteProject = (id) => setProjects((p) => p.filter((x) => x.id !== id));
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+      <p className="greeting">Producción</p>
+      <p className="subline">Tus proyectos musicales, sin perderles la pista.</p>
+
+      {!showForm ? (
+        <button className="new-note-btn" onClick={() => setShowForm(true)}><Plus size={16} /> Nuevo proyecto</button>
+      ) : (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <input className="note-title-input" placeholder="Nombre del proyecto" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="note-title-input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <div className="note-editor-actions">
+            <button className="editor-btn ghost" onClick={() => setShowForm(false)}>Cancelar</button>
+            <button className="editor-btn primary" onClick={addProject}>Guardar</button>
+          </div>
+        </div>
+      )}
+
+      <div className="notes-list">
+        {projects.length === 0 && <p className="empty-state">Todavía no tienes proyectos musicales aquí.</p>}
+        {projects.map((p) => {
+          const dl = deadlineInfo(p.deadline);
+          const prog = progressInfo(p.lastProgress);
+          return (
+            <div className="task-card" key={p.id}>
+              <div className="task-card-head">
+                <span className="task-card-title">{p.name}</span>
+                <button className="task-delete-btn" onClick={() => deleteProject(p.id)} aria-label="Eliminar"><Trash2 size={14} /></button>
+              </div>
+              {dl && <span className={`task-chip ${dl.urgent ? "urgent" : ""}`}>{dl.text}</span>}
+              <span className="task-chip">{prog}</span>
+              <button className="task-progress-btn" onClick={() => markProgress(p.id)}>Marcar avance hoy</button>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+// ===================================================================
+// UNIVERSIDAD
+// ===================================================================
+function UniversidadTab({ onBack }) {
+  const [tasks, setTasks] = useState(() => loadLocal("unpaso_uni_tasks", []));
+  useEffect(() => { saveLocal("unpaso_uni_tasks", tasks); }, [tasks]);
+
+  const [showForm, setShowForm] = useState(false);
+  const [title, setTitle] = useState("");
+  const [subject, setSubject] = useState("");
+  const [dueDate, setDueDate] = useState("");
+
+  const addTask = () => {
+    if (!title.trim()) return;
+    setTasks((t) => [{ id: Date.now(), title: title.trim(), subject: subject.trim(), dueDate: dueDate || null, done: false }, ...t]);
+    setTitle(""); setSubject(""); setDueDate(""); setShowForm(false);
+  };
+
+  const toggleTask = (id) => setTasks((t) => t.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
+  const deleteTask = (id) => setTasks((t) => t.filter((x) => x.id !== id));
+
+  const sorted = [...tasks].sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    if (!a.dueDate) return 1;
+    if (!b.dueDate) return -1;
+    return a.dueDate.localeCompare(b.dueDate);
+  });
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+      <p className="greeting">Universidad</p>
+      <p className="subline">Tus tareas y entregas, todas en un lugar.</p>
+
+      {!showForm ? (
+        <button className="new-note-btn" onClick={() => setShowForm(true)}><Plus size={16} /> Nueva tarea</button>
+      ) : (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <input className="note-title-input" placeholder="Nombre de la tarea" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="note-label-input" placeholder="Materia (opcional)" value={subject} onChange={(e) => setSubject(e.target.value)} />
+          <input className="note-title-input" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <div className="note-editor-actions">
+            <button className="editor-btn ghost" onClick={() => setShowForm(false)}>Cancelar</button>
+            <button className="editor-btn primary" onClick={addTask}>Guardar</button>
+          </div>
+        </div>
+      )}
+
+      <div className="notes-list">
+        {sorted.length === 0 && <p className="empty-state">No tienes tareas pendientes.</p>}
+        {sorted.map((t) => {
+          const dl = deadlineInfo(t.dueDate);
+          return (
+            <div className={`task-card ${t.done ? "done" : ""}`} key={t.id}>
+              <div className="task-card-head">
+                <button className={`task-check ${t.done ? "checked" : ""}`} onClick={() => toggleTask(t.id)} aria-label="Completar">
+                  {t.done ? <Check size={14} /> : null}
+                </button>
+                <span className="task-card-title">{t.title}</span>
+                <button className="task-delete-btn" onClick={() => deleteTask(t.id)} aria-label="Eliminar"><Trash2 size={14} /></button>
+              </div>
+              {t.subject && <span className="task-chip">{t.subject}</span>}
+              {dl && !t.done && <span className={`task-chip ${dl.urgent ? "urgent" : ""}`}>{dl.text}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+// ===================================================================
+// SALUD
+// ===================================================================
+function MedicamentosPanel() {
+  const [meds, setMeds] = useState(() => loadLocal("unpaso_medications", []));
+  useEffect(() => { saveLocal("unpaso_medications", meds); }, [meds]);
+  const [medLog, setMedLog] = useState(() => loadLocal("unpaso_med_log", {}));
+  useEffect(() => { saveLocal("unpaso_med_log", medLog); }, [medLog]);
+
+  const [name, setName] = useState("");
+  const [time, setTime] = useState("08:00");
+
+  const addMed = () => {
+    if (!name.trim()) return;
+    setMeds((m) => [...m, { id: Date.now(), name: name.trim(), time }]);
+    setName("");
+  };
+  const removeMed = (id) => setMeds((m) => m.filter((x) => x.id !== id));
+
+  const today = todayISO();
+  const isTaken = (id) => !!(medLog[today] && medLog[today][id]);
+  const toggleTaken = (id) => {
+    setMedLog((log) => {
+      const day = { ...(log[today] || {}) };
+      day[id] = !day[id];
+      return { ...log, [today]: day };
+    });
+  };
+
+  const sorted = [...meds].sort((a, b) => a.time.localeCompare(b.time));
+
+  return (
+    <>
+      <div className="note-editor" style={{ marginBottom: 16 }}>
+        <input className="note-title-input" placeholder="Nombre del medicamento" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="note-title-input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        <button className="editor-btn primary" onClick={addMed}><Plus size={15} /> Agregar</button>
+      </div>
+
+      <div className="notes-list">
+        {sorted.length === 0 && <p className="empty-state">Agrega los medicamentos que tomas y a qué hora. Como cambian seguido con tu psiquiatra, puedes editar esta lista cuando quieras.</p>}
+        {sorted.map((m) => (
+          <div className="task-card" key={m.id}>
+            <div className="task-card-head">
+              <button className={`task-check ${isTaken(m.id) ? "checked" : ""}`} onClick={() => toggleTaken(m.id)} aria-label="Marcar tomado">
+                {isTaken(m.id) ? <Check size={14} /> : null}
+              </button>
+              <span className="task-card-title">{m.name}</span>
+              <button className="task-delete-btn" onClick={() => removeMed(m.id)} aria-label="Eliminar"><Trash2 size={14} /></button>
+            </div>
+            <span className="task-chip">{m.time}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const DEFAULT_MEAL_TIMES = { desayuno: "08:00", comida: "14:00", cena: "20:30" };
+const MEAL_LABELS = { desayuno: "Desayuno", comida: "Comida", cena: "Cena" };
+
+function ComidasPanel() {
+  const [mealTimes, setMealTimes] = useState(() => loadLocal("unpaso_meal_times", DEFAULT_MEAL_TIMES));
+  useEffect(() => { saveLocal("unpaso_meal_times", mealTimes); }, [mealTimes]);
+  const [mealLog, setMealLog] = useState(() => loadLocal("unpaso_meal_log", {}));
+  useEffect(() => { saveLocal("unpaso_meal_log", mealLog); }, [mealLog]);
+
+  const today = todayISO();
+  const isEaten = (meal) => !!(mealLog[today] && mealLog[today][meal]);
+  const toggleEaten = (meal) => {
+    setMealLog((log) => {
+      const day = { ...(log[today] || {}) };
+      day[meal] = !day[meal];
+      return { ...log, [today]: day };
+    });
+  };
+
+  return (
+    <div className="notes-list">
+      {Object.keys(MEAL_LABELS).map((meal) => (
+        <div className="task-card" key={meal}>
+          <div className="task-card-head">
+            <button className={`task-check ${isEaten(meal) ? "checked" : ""}`} onClick={() => toggleEaten(meal)} aria-label="Marcar comido">
+              {isEaten(meal) ? <Check size={14} /> : null}
+            </button>
+            <span className="task-card-title">{MEAL_LABELS[meal]}</span>
+          </div>
+          <div className="meal-time-row">
+            <span className="task-chip">Hora habitual</span>
+            <input
+              className="note-label-input"
+              type="time"
+              value={mealTimes[meal]}
+              onChange={(e) => setMealTimes((t) => ({ ...t, [meal]: e.target.value }))}
+              style={{ width: 110 }}
+            />
+          </div>
+        </div>
+      ))}
+      <p className="focus-caption">Si pasa 1 hora de la hora habitual y no marcaste la comida, te llega un recordatorio.</p>
+    </div>
+  );
+}
+
+const EXERCISE_ROUTINES = {
+  cardio: { label: "Cardio rápido", items: [
+    "Jumping jacks — 30 segundos", "Rodillas al pecho — 30 segundos", "Sentadillas — 12 repeticiones",
+    "Descanso — 20 segundos", "Burpees suaves — 8 repeticiones", "Marcha en el lugar — 30 segundos",
+  ] },
+  fuerza: { label: "Fuerza básica", items: [
+    "Flexiones (rodillas si hace falta) — 10 repeticiones", "Plancha — 20 segundos", "Zancadas — 10 por pierna",
+    "Descanso — 20 segundos", "Puente de glúteo — 12 repeticiones",
+  ] },
+  estiramiento: { label: "Estiramiento", items: [
+    "Cuello, lado a lado — 30 segundos", "Brazos cruzados al pecho — 20 segundos c/u", "Toca tus pies (sin forzar) — 20 segundos",
+    "Estiramiento de cuádriceps — 20 segundos c/u", "Respiración profunda — 30 segundos",
+  ] },
+  energia: { label: "Activación rápida", items: [
+    "Saltos suaves — 20 segundos", "Rotación de hombros — 15 segundos", "Sentadillas rápidas — 10 repeticiones",
+    "Estiramiento de espalda — 20 segundos",
+  ] },
+};
+
+function EjercicioPanel() {
+  const [goal, setGoal] = useState(() => loadLocal("unpaso_exercise_goal", "cardio"));
+  useEffect(() => { saveLocal("unpaso_exercise_goal", goal); }, [goal]);
+  const [log, setLog] = useState(() => loadLocal("unpaso_exercise_log", []));
+  useEffect(() => { saveLocal("unpaso_exercise_log", log); }, [log]);
+
+  const today = todayISO();
+  const doneToday = log.includes(today);
+  const markDoneToday = () => { if (!doneToday) setLog((l) => [today, ...l].slice(0, 60)); };
+
+  const routine = EXERCISE_ROUTINES[goal];
+  let streak = 0;
+  {
+    let d = new Date();
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const iso = d.toISOString().slice(0, 10);
+      if (log.includes(iso)) { streak++; d.setDate(d.getDate() - 1); } else break;
+    }
+  }
+
+  return (
+    <>
+      <div className="duration-chips" style={{ flexWrap: "wrap", justifyContent: "center", marginBottom: 16 }}>
+        {Object.keys(EXERCISE_ROUTINES).map((key) => (
+          <button key={key} className={`chip ${goal === key ? "active" : ""}`} onClick={() => setGoal(key)}>
+            {EXERCISE_ROUTINES[key].label}
+          </button>
+        ))}
+      </div>
+
+      <div className="progress-hero" style={{ marginBottom: 16 }}>
+        <div className="progress-number">{streak}</div>
+        <div className="stat-label">días seguidos</div>
+      </div>
+
+      <div className="notes-list">
+        {routine.items.map((item, i) => (
+          <div className="thought-item" key={i}><span>{item}</span></div>
+        ))}
+      </div>
+
+      <button className="new-note-btn" style={{ marginTop: 16 }} onClick={markDoneToday} disabled={doneToday}>
+        {doneToday ? "Ya hiciste ejercicio hoy" : "Marcar rutina de hoy"}
+      </button>
+    </>
+  );
+}
+
+function SuenoPanel() {
+  const [entries, setEntries] = useState(() => loadLocal("unpaso_sleep_log", []));
+  useEffect(() => { saveLocal("unpaso_sleep_log", entries); }, [entries]);
+  const [bedtime, setBedtime] = useState("23:00");
+  const [waketime, setWaketime] = useState("07:00");
+
+  const computeHours = (bed, wake) => {
+    const [bh, bm] = bed.split(":").map(Number);
+    const [wh, wm] = wake.split(":").map(Number);
+    let start = bh * 60 + bm;
+    let end = wh * 60 + wm;
+    if (end <= start) end += 24 * 60;
+    return Math.round(((end - start) / 60) * 10) / 10;
+  };
+
+  const addEntry = () => {
+    const hours = computeHours(bedtime, waketime);
+    setEntries((e) => [{ id: Date.now(), bedtime, waketime, hours }, ...e].slice(0, 30));
+  };
+  const removeEntry = (id) => setEntries((e) => e.filter((x) => x.id !== id));
+
+  const avg = entries.length > 0
+    ? Math.round((entries.slice(0, 7).reduce((s, e) => s + e.hours, 0) / Math.min(entries.length, 7)) * 10) / 10
+    : null;
+
+  return (
+    <>
+      <div className="note-editor" style={{ marginBottom: 16 }}>
+        <div className="note-body-row">
+          <div style={{ flex: 1 }}>
+            <p className="focus-caption" style={{ margin: "0 0 4px 0" }}>Te dormiste</p>
+            <input className="note-title-input" type="time" value={bedtime} onChange={(e) => setBedtime(e.target.value)} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <p className="focus-caption" style={{ margin: "0 0 4px 0" }}>Despertaste</p>
+            <input className="note-title-input" type="time" value={waketime} onChange={(e) => setWaketime(e.target.value)} />
+          </div>
+        </div>
+        <button className="editor-btn primary" onClick={addEntry}>Guardar noche</button>
+      </div>
+
+      {avg !== null && (
+        <div className="progress-hero" style={{ marginBottom: 16 }}>
+          <div className="progress-number">{avg}h</div>
+          <div className="stat-label">promedio últimos días</div>
+        </div>
+      )}
+
+      <div className="notes-list">
+        {entries.length === 0 && <p className="empty-state">Registra tu primera noche para ver tu historial.</p>}
+        {entries.map((e) => (
+          <div className="thought-item" key={e.id}>
+            <span>{e.bedtime} — {e.waketime} · {e.hours}h</span>
+            <button onClick={() => removeEntry(e.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function SaludTab({ onBack }) {
+  const [saludView, setSaludView] = useState("medicamentos");
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+      <p className="greeting">Salud</p>
+      <p className="subline">Medicamentos, comidas, ejercicio y sueño.</p>
+
+      <div className="subtab-row" style={{ flexWrap: "wrap" }}>
+        <button className={`subtab-btn ${saludView === "medicamentos" ? "active" : ""}`} onClick={() => setSaludView("medicamentos")}>Medicamentos</button>
+        <button className={`subtab-btn ${saludView === "comidas" ? "active" : ""}`} onClick={() => setSaludView("comidas")}>Comidas</button>
+        <button className={`subtab-btn ${saludView === "ejercicio" ? "active" : ""}`} onClick={() => setSaludView("ejercicio")}>Ejercicio</button>
+        <button className={`subtab-btn ${saludView === "sueno" ? "active" : ""}`} onClick={() => setSaludView("sueno")}>Sueño</button>
+      </div>
+
+      {saludView === "medicamentos" && <MedicamentosPanel />}
+      {saludView === "comidas" && <ComidasPanel />}
+      {saludView === "ejercicio" && <EjercicioPanel />}
+      {saludView === "sueno" && <SuenoPanel />}
+    </>
+  );
+}
+
+// ===================================================================
+// FINANZAS
+// ===================================================================
+const EXPENSE_CATEGORIES = ["Pasajes", "Pagos de Fer", "Compras tontas", "Urgencias", "Otro"];
+
+function FinanzasTab({ onBack }) {
+  const [incomes, setIncomes] = useState(() => loadLocal("unpaso_incomes", []));
+  useEffect(() => { saveLocal("unpaso_incomes", incomes); }, [incomes]);
+  const [expenses, setExpenses] = useState(() => loadLocal("unpaso_expenses", []));
+  useEffect(() => { saveLocal("unpaso_expenses", expenses); }, [expenses]);
+
+  const [finView, setFinView] = useState("resumen");
+
+  const [incAmount, setIncAmount] = useState("");
+  const [incSource, setIncSource] = useState("");
+  const addIncome = () => {
+    const amount = parseFloat(incAmount);
+    if (!amount || amount <= 0) return;
+    setIncomes((i) => [{ id: Date.now(), amount, source: incSource.trim() || "Ingreso" }, ...i]);
+    setIncAmount(""); setIncSource("");
+  };
+  const removeIncome = (id) => setIncomes((i) => i.filter((x) => x.id !== id));
+
+  const [expAmount, setExpAmount] = useState("");
+  const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
+  const addExpense = () => {
+    const amount = parseFloat(expAmount);
+    if (!amount || amount <= 0) return;
+    setExpenses((e) => [{ id: Date.now(), amount, category: expCategory }, ...e]);
+    setExpAmount("");
+  };
+  const removeExpense = (id) => setExpenses((e) => e.filter((x) => x.id !== id));
+
+  const totalIncome = incomes.reduce((s, i) => s + i.amount, 0);
+  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+  const balance = totalIncome - totalExpenses;
+
+  const byCategory = EXPENSE_CATEGORIES.map((cat) => ({
+    cat, total: expenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0),
+  })).filter((c) => c.total > 0);
+
+  const [calcInput, setCalcInput] = useState("");
+  const [calcResult, setCalcResult] = useState(null);
+  const evalCalc = () => {
+    const expr = calcInput.trim();
+    if (!expr) return;
+    if (!/^[0-9+\-*/().\s]+$/.test(expr)) { setCalcResult("Solo números y + - * / ( )"); return; }
+    try {
+      // eslint-disable-next-line no-new-func
+      const result = Function(`"use strict"; return (${expr});`)();
+      setCalcResult(Number.isFinite(result) ? String(Math.round(result * 100) / 100) : "Error");
+    } catch (e) {
+      setCalcResult("Error");
+    }
+  };
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+      <p className="greeting">Finanzas</p>
+      <p className="subline">Sin sueldo fijo, pero con control.</p>
+
+      <div className="subtab-row">
+        <button className={`subtab-btn ${finView === "resumen" ? "active" : ""}`} onClick={() => setFinView("resumen")}>Resumen</button>
+        <button className={`subtab-btn ${finView === "movimientos" ? "active" : ""}`} onClick={() => setFinView("movimientos")}>Movimientos</button>
+        <button className={`subtab-btn ${finView === "calculadora" ? "active" : ""}`} onClick={() => setFinView("calculadora")}>Calculadora</button>
+      </div>
+
+      {finView === "resumen" && (
+        <>
+          <div className="progress-hero" style={{ marginBottom: 16 }}>
+            <div className="progress-number" style={{ color: balance >= 0 ? "var(--accent-strong)" : "var(--coral)" }}>${balance.toFixed(2)}</div>
+            <div className="stat-label">disponible</div>
+          </div>
+          <div className="stat-row" style={{ marginBottom: 16 }}>
+            <div className="stat-card"><div className="stat-value">${totalIncome.toFixed(2)}</div><div className="stat-label">ingresos</div></div>
+            <div className="stat-card"><div className="stat-value">${totalExpenses.toFixed(2)}</div><div className="stat-label">gastos</div></div>
+          </div>
+          {byCategory.length > 0 && (
+            <div className="notes-list">
+              {byCategory.map((c) => (
+                <div className="thought-item" key={c.cat}><span>{c.cat}</span><span>${c.total.toFixed(2)}</span></div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {finView === "movimientos" && (
+        <>
+          <div className="note-editor" style={{ marginBottom: 16 }}>
+            <p className="focus-caption" style={{ margin: 0 }}>Nuevo ingreso</p>
+            <input className="note-title-input" type="number" placeholder="Monto" value={incAmount} onChange={(e) => setIncAmount(e.target.value)} />
+            <input className="note-label-input" placeholder="Fuente (opcional)" value={incSource} onChange={(e) => setIncSource(e.target.value)} />
+            <button className="editor-btn primary" onClick={addIncome}>Agregar ingreso</button>
+          </div>
+
+          <div className="note-editor" style={{ marginBottom: 16 }}>
+            <p className="focus-caption" style={{ margin: 0 }}>Nuevo gasto</p>
+            <input className="note-title-input" type="number" placeholder="Monto" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} />
+            <div className="filter-row">
+              {EXPENSE_CATEGORIES.map((cat) => (
+                <button key={cat} className={`filter-chip ${expCategory === cat ? "active" : ""}`} onClick={() => setExpCategory(cat)}>{cat}</button>
+              ))}
+            </div>
+            <button className="editor-btn primary" onClick={addExpense}>Agregar gasto</button>
+          </div>
+
+          <div className="notes-list">
+            {[...incomes.map((i) => ({ ...i, kind: "in" })), ...expenses.map((e) => ({ ...e, kind: "out" }))]
+              .sort((a, b) => b.id - a.id)
+              .map((m) => (
+                <div className="thought-item" key={`${m.kind}-${m.id}`}>
+                  <span>{m.kind === "in" ? "+" : "-"}${m.amount.toFixed(2)} · {m.kind === "in" ? m.source : m.category}</span>
+                  <button onClick={() => (m.kind === "in" ? removeIncome(m.id) : removeExpense(m.id))} aria-label="Eliminar"><Trash2 size={15} /></button>
+                </div>
+              ))}
+          </div>
+        </>
+      )}
+
+      {finView === "calculadora" && (
+        <div className="note-editor">
+          <input
+            className="note-title-input"
+            placeholder="Ej. 1200*2 - 350"
+            value={calcInput}
+            onChange={(e) => setCalcInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") evalCalc(); }}
+          />
+          <button className="editor-btn primary" onClick={evalCalc}>Calcular</button>
+          {calcResult !== null && <p className="math-question" style={{ textAlign: "center" }}>{calcResult}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ===================================================================
+// Notificaciones locales (requiere @capacitor/local-notifications)
+// ===================================================================
+async function scheduleAllNotifications() {
+  try {
+    const perm = await LocalNotifications.requestPermissions();
+    if (perm.display !== "granted") return;
+
+    const pending = await LocalNotifications.getPending();
+    if (pending.notifications.length > 0) {
+      await LocalNotifications.cancel({ notifications: pending.notifications });
+    }
+
+    let id = 1000;
+    const notifications = [];
+
+    const musicProjects = loadLocal("unpaso_music_projects", []);
+    const uniTasks = loadLocal("unpaso_uni_tasks", []).filter((t) => !t.done);
+    const pendingPool = [
+      ...musicProjects.map((p) => `Avanza en tu proyecto "${p.name}"`),
+      ...uniTasks.map((t) => `Pendiente de la universidad: "${t.title}"`),
+      ...STEP_POOL.slice(0, 10).map((s) => s.step),
+    ];
+
+    const randomCount = 3;
+    for (let i = 0; i < randomCount; i++) {
+      const hour = randInt(10, 21);
+      const minute = randInt(0, 59);
+      const body = pendingPool.length > 0 ? pickRandom(pendingPool) : "¿Ya avanzaste algo hoy? Un paso pequeño cuenta.";
+      notifications.push({
+        id: id++,
+        title: "Un Paso",
+        body,
+        schedule: { on: { hour, minute }, allowWhileIdle: true },
+      });
+    }
+
+    const meds = loadLocal("unpaso_medications", []);
+    meds.forEach((m) => {
+      const [h, mm] = m.time.split(":").map(Number);
+      notifications.push({
+        id: id++,
+        title: "Hora de tu medicamento",
+        body: `Toma tu ${m.name}`,
+        schedule: { on: { hour: h, minute: mm }, allowWhileIdle: true, repeats: true },
+      });
+    });
+
+    const mealTimes = loadLocal("unpaso_meal_times", DEFAULT_MEAL_TIMES);
+    Object.entries(mealTimes).forEach(([meal, time]) => {
+      const [h, mm] = time.split(":").map(Number);
+      const nh = (h + 1) % 24;
+      notifications.push({
+        id: id++,
+        title: "¿Ya comiste?",
+        body: `Registra si ya tuviste tu ${MEAL_LABELS[meal].toLowerCase()}`,
+        schedule: { on: { hour: nh, minute: mm }, allowWhileIdle: true, repeats: true },
+      });
+    });
+
+    musicProjects.forEach((p) => {
+      const dl = deadlineInfo(p.deadline);
+      const prog = progressInfo(p.lastProgress);
+      if (dl && dl.urgent) {
+        notifications.push({
+          id: id++,
+          title: "Entrega próxima",
+          body: `"${p.name}" ${dl.text.toLowerCase()} — ${prog.toLowerCase()}`,
+          schedule: { at: new Date(Date.now() + 60 * 60 * 1000) },
+        });
+      }
+    });
+
+    if (notifications.length > 0) {
+      await LocalNotifications.schedule({ notifications });
+    }
+  } catch (e) {
+    // El plugin de notificaciones no está disponible en este entorno (ej. navegador de escritorio)
+  }
 }
 
 // ===================================================================
@@ -1401,7 +2089,10 @@ export default function App() {
     rec.start();
   };
 
-  const uniqueLabels = Array.from(new Set(notes.filter((n) => !n.archived && n.label).map((n) => n.label)));
+  const uniqueLabels = Array.from(new Set([
+    ...NOTE_CATEGORIES,
+    ...notes.filter((n) => !n.archived && n.label).map((n) => n.label),
+  ]));
 
   const visibleNotes = notes
     .filter((n) => {
@@ -1456,6 +2147,9 @@ export default function App() {
   // --- Minijuegos ---
   const [gameView, setGameView] = useState("menu");
   const activeGame = GAMES.find((g) => g.id === gameView);
+
+  // --- Notificaciones locales ---
+  useEffect(() => { scheduleAllNotifications(); }, []);
 
   // --- Guardado local automático ---
   useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
@@ -1603,9 +2297,9 @@ export default function App() {
         .today-note { margin-top: 20px; font-size: 13px; color: var(--ink-soft); text-align: center; }
         .today-note b { color: var(--ink); }
 
-        .shortcuts-row { display: flex; gap: 12px; margin-top: 20px; }
+        .shortcuts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
         .shortcut-card {
-          flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+          background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
           padding: 16px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
           cursor: pointer; text-align: left; font-family: 'Sora', sans-serif;
         }
@@ -1666,7 +2360,7 @@ export default function App() {
           font-family: 'Sora', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer;
         }
 
-        .pairs-grid { display: grid; grid-template-columns: repeat(4, 54px); grid-template-rows: repeat(3, 54px); gap: 8px; }
+        .pairs-grid { display: grid; grid-template-columns: repeat(4, 54px); grid-auto-rows: 54px; gap: 8px; justify-content: center; }
         .pair-card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
         .pair-card.flipped { background: var(--surface); border-color: var(--sage); }
 
@@ -1810,6 +2504,18 @@ export default function App() {
         .affirm { margin-top: 20px; font-size: 13px; color: var(--ink-soft); text-align: center; line-height: 1.6; }
 
         /* Nav */
+        .task-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+        .task-card.done { opacity: 0.5; }
+        .task-card-head { display: flex; align-items: center; gap: 10px; }
+        .task-card-title { flex: 1; font-size: 14px; font-weight: 600; color: var(--ink); }
+        .task-delete-btn { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 2px; flex-shrink: 0; }
+        .task-check { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--line); background: var(--paper); display: flex; align-items: center; justify-content: center; color: white; cursor: pointer; flex-shrink: 0; padding: 0; }
+        .task-check.checked { background: var(--sage); border-color: var(--sage); }
+        .task-chip { display: inline-block; font-size: 11.5px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft); padding: 3px 10px; border-radius: 999px; align-self: flex-start; }
+        .task-chip.urgent { background: rgba(232,130,95,0.15); border-color: var(--coral); color: var(--coral); }
+        .task-progress-btn { align-self: flex-start; background: var(--sage); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+        .meal-time-row { display: flex; align-items: center; gap: 10px; }
+
         .navbar { display: flex; border-top: 1px solid var(--line); background: var(--paper); padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px; }
         .nav-btn { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; cursor: pointer; color: var(--ink-soft); font-size: 10.5px; font-family: 'Sora', sans-serif; }
         .nav-btn.active { color: var(--sage-dark); }
@@ -1843,7 +2549,22 @@ export default function App() {
 
               <p className="today-note">Pasos completados hoy: <b>{completedToday}</b>. No hay meta que cumplir, cada uno cuenta.</p>
 
-              <div className="shortcuts-row">
+              {(() => {
+                const mp = loadLocal("unpaso_music_projects", []);
+                const ut = loadLocal("unpaso_uni_tasks", []).filter((t) => !t.done);
+                const urgentItems = [
+                  ...mp.map((p) => ({ label: p.name, dl: deadlineInfo(p.deadline) })),
+                  ...ut.map((t) => ({ label: t.title, dl: deadlineInfo(t.dueDate) })),
+                ].filter((x) => x.dl && x.dl.urgent).sort((a, b) => (a.dl.text > b.dl.text ? 1 : -1));
+                if (urgentItems.length === 0) return null;
+                return (
+                  <p className="today-note" style={{ color: "var(--coral)" }}>
+                    Lo más urgente: <b>{urgentItems[0].label}</b> — {urgentItems[0].dl.text.toLowerCase()}
+                  </p>
+                );
+              })()}
+
+              <div className="shortcuts-grid">
                 <button className="shortcut-card" onClick={() => { setGameView("menu"); setTab("minijuegos"); }}>
                   <Brain size={20} />
                   <span className="shortcut-title">Minijuegos</span>
@@ -1853,6 +2574,26 @@ export default function App() {
                   <StickyNote size={20} />
                   <span className="shortcut-title">Notas</span>
                   <span className="shortcut-sub">tus pendientes</span>
+                </button>
+                <button className="shortcut-card" onClick={() => setTab("musica")}>
+                  <Music2 size={20} />
+                  <span className="shortcut-title">Producción</span>
+                  <span className="shortcut-sub">tus proyectos musicales</span>
+                </button>
+                <button className="shortcut-card" onClick={() => setTab("universidad")}>
+                  <GraduationCap size={20} />
+                  <span className="shortcut-title">Universidad</span>
+                  <span className="shortcut-sub">tareas y entregas</span>
+                </button>
+                <button className="shortcut-card" onClick={() => setTab("salud")}>
+                  <HeartPulse size={20} />
+                  <span className="shortcut-title">Salud</span>
+                  <span className="shortcut-sub">meds, comidas, ejercicio</span>
+                </button>
+                <button className="shortcut-card" onClick={() => setTab("finanzas")}>
+                  <Wallet size={20} />
+                  <span className="shortcut-title">Finanzas</span>
+                  <span className="shortcut-sub">ingresos y gastos</span>
                 </button>
               </div>
             </>
@@ -1990,6 +2731,17 @@ export default function App() {
                       value={noteDraftLabel}
                       onChange={(e) => setNoteDraftLabel(e.target.value)}
                     />
+                    <div className="filter-row">
+                      {NOTE_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          className={`filter-chip ${noteDraftLabel === cat ? "active" : ""}`}
+                          onClick={() => setNoteDraftLabel(cat)}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
 
                     <div className="note-editor-actions">
                       <button className="editor-btn ghost" onClick={closeNoteEditor}>Cancelar</button>
@@ -2003,6 +2755,11 @@ export default function App() {
               )}
             </>
           )}
+
+          {tab === "musica" && <MusicaTab onBack={() => setTab("inicio")} />}
+          {tab === "universidad" && <UniversidadTab onBack={() => setTab("inicio")} />}
+          {tab === "salud" && <SaludTab onBack={() => setTab("inicio")} />}
+          {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
 
           {tab === "captura" && (
             <>
