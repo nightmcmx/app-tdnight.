@@ -2023,54 +2023,6 @@ export default function App() {
     }
   };
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      transcriptRef.current = "";
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/mp4" });
-        const nuevaNota = { id: Date.now(), audioBlob, texto: transcriptRef.current.trim() };
-        setAudioNotes((prev) => {
-          const updated = [nuevaNota, ...prev];
-          localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
-          return updated;
-        });
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      recorder.start();
-      mediaRecorderRef.current = recorder;
-
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (SR) {
-        const rec = new SR();
-        rec.lang = "es-ES";
-        rec.continuous = true;
-        rec.interimResults = false;
-        rec.onresult = (e) => {
-          let text = "";
-          for (let i = e.resultIndex; i < e.results.length; i++) {
-            text += e.results[i][0].transcript + " ";
-          }
-          transcriptRef.current += text;
-        };
-        rec.onerror = () => {};
-        recognitionRef.current = rec;
-        rec.start();
-      }
-
-      setIsRecording(true);
-    } catch (error) {
-      alert("No se pudo acceder al micrófono. Revisa los permisos en Ajustes.");
-    }
-  };
-
   // --- Notas ---
   const [notes, setNotes] = useState(() => loadLocal("unpaso_notes", []));
   const [notesSubTab, setNotesSubTab] = useState("capturado");
