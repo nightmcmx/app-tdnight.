@@ -1243,6 +1243,18 @@ function AudioNoteItem({ nota, onDelete }) {
 // ===================================================================
 function todayISO() { return new Date().toISOString().slice(0, 10); }
 
+function useTodayISO() {
+  const [today, setToday] = useState(() => todayISO());
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = todayISO();
+      setToday((prev) => (prev !== now ? now : prev));
+    }, 60000);
+    return () => clearInterval(interval);
+  }, []);
+  return today;
+}
+
 function daysBetween(a, b) {
   const d1 = new Date(a + "T00:00:00");
   const d2 = new Date(b + "T00:00:00");
@@ -1417,7 +1429,7 @@ function MedicamentosPanel() {
   };
   const removeMed = (id) => setMeds((m) => m.filter((x) => x.id !== id));
 
-  const today = todayISO();
+  const today = useTodayISO();
   const isTaken = (id) => !!(medLog[today] && medLog[today][id]);
   const toggleTaken = (id) => {
     setMedLog((log) => {
@@ -1465,7 +1477,7 @@ function ComidasPanel() {
   const [mealLog, setMealLog] = useState(() => loadLocal("unpaso_meal_log", {}));
   useEffect(() => { saveLocal("unpaso_meal_log", mealLog); }, [mealLog]);
 
-  const today = todayISO();
+  const today = useTodayISO();
   const isEaten = (meal) => !!(mealLog[today] && mealLog[today][meal]);
   const toggleEaten = (meal) => {
     setMealLog((log) => {
@@ -2298,6 +2310,13 @@ export default function App() {
         .today-note b { color: var(--ink); }
 
         .shortcuts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+
+        .today-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+        .today-card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-soft); margin: 0 0 2px 0; }
+        .today-card-row { display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 4px 0; font-family: 'Sora', sans-serif; font-size: 13px; color: var(--ink); cursor: pointer; text-align: left; }
+        .today-card-row svg { color: var(--accent-strong); flex-shrink: 0; }
+        .today-card-row.urgent svg { color: var(--coral); }
+        .today-card-row.urgent { color: var(--coral); }
         .shortcut-card {
           background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
           padding: 16px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
@@ -2550,17 +2569,43 @@ export default function App() {
               <p className="today-note">Pasos completados hoy: <b>{completedToday}</b>. No hay meta que cumplir, cada uno cuenta.</p>
 
               {(() => {
+                const today = todayISO();
                 const mp = loadLocal("unpaso_music_projects", []);
                 const ut = loadLocal("unpaso_uni_tasks", []).filter((t) => !t.done);
                 const urgentItems = [
-                  ...mp.map((p) => ({ label: p.name, dl: deadlineInfo(p.deadline) })),
-                  ...ut.map((t) => ({ label: t.title, dl: deadlineInfo(t.dueDate) })),
+                  ...mp.map((p) => ({ label: p.name, dl: deadlineInfo(p.deadline), tab: "musica" })),
+                  ...ut.map((t) => ({ label: t.title, dl: deadlineInfo(t.dueDate), tab: "universidad" })),
                 ].filter((x) => x.dl && x.dl.urgent).sort((a, b) => (a.dl.text > b.dl.text ? 1 : -1));
-                if (urgentItems.length === 0) return null;
+
+                const meds = loadLocal("unpaso_medications", []);
+                const medLog = loadLocal("unpaso_med_log", {});
+                const medsPendingCount = meds.filter((m) => !(medLog[today] && medLog[today][m.id])).length;
+
+                const mealLog = loadLocal("unpaso_meal_log", {});
+                const mealsPendingCount = Object.keys(MEAL_LABELS).filter((meal) => !(mealLog[today] && mealLog[today][meal])).length;
+
+                const hasAnything = urgentItems.length > 0 || medsPendingCount > 0 || mealsPendingCount > 0;
+                if (!hasAnything) return null;
+
                 return (
-                  <p className="today-note" style={{ color: "var(--coral)" }}>
-                    Lo más urgente: <b>{urgentItems[0].label}</b> — {urgentItems[0].dl.text.toLowerCase()}
-                  </p>
+                  <div className="today-card">
+                    <p className="today-card-title">Hoy</p>
+                    {medsPendingCount > 0 && (
+                      <button className="today-card-row" onClick={() => setTab("salud")}>
+                        <HeartPulse size={15} /> {medsPendingCount} medicamento{medsPendingCount === 1 ? "" : "s"} pendiente{medsPendingCount === 1 ? "" : "s"}
+                      </button>
+                    )}
+                    {mealsPendingCount > 0 && (
+                      <button className="today-card-row" onClick={() => setTab("salud")}>
+                        <HeartPulse size={15} /> {mealsPendingCount} comida{mealsPendingCount === 1 ? "" : "s"} sin marcar
+                      </button>
+                    )}
+                    {urgentItems.length > 0 && (
+                      <button className="today-card-row urgent" onClick={() => setTab(urgentItems[0].tab)}>
+                        <Zap size={15} /> {urgentItems[0].label} — {urgentItems[0].dl.text.toLowerCase()}
+                      </button>
+                    )}
+                  </div>
                 );
               })()}
 
