@@ -1,0 +1,10 @@
+{
+	"appId": "com.alexis.tdnight",
+	"appName": "TDNight",
+	"webDir": "dist",
+	"packageClassList": [
+		"SpeechRecognition",
+		"LocalNotificationsPlugin",
+		"VoiceRecorder"
+	]
+}
