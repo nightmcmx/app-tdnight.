@@ -7,6 +7,8 @@ import {
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
   Music2, GraduationCap, HeartPulse, Wallet,
 } from "lucide-react";
+import { VoiceRecorder } from 'capacitor-voice-recorder';
+import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1964,13 +1966,62 @@ export default function App() {
 
   const toggleGrabarYTranscribir = async () => {
     if (isRecording) {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        mediaRecorderRef.current.stop();
+      try {
+        // Detener grabación de audio
+        const audioResult = await VoiceRecorder.stopRecording();
+        // Detener transcripción
+        await SpeechRecognition.stop();
+        setIsRecording(false);
+        
+        // Convertir el audio en base64 a un Blob para que tu reproductor lo entienda
+        const res = await fetch(`data:${audioResult.value.mimeType};base64,${audioResult.value.recordDataBase64}`);
+        const audioBlob = await res.blob();
+        
+        const nuevaNota = { id: Date.now(), audioBlob, texto: transcriptRef.current.trim() };
+        setAudioNotes((prev) => {
+          const updated = [nuevaNota, ...prev];
+          localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
+          return updated;
+        });
+      } catch (e) {
+        console.error("Error al detener", e);
+        setIsRecording(false);
       }
-      if (recognitionRef.current) recognitionRef.current.stop();
-      setIsRecording(false);
       return;
     }
+
+    try {
+      // 1. Pedir permisos nativos a iOS (aquí saldrá la alerta real)
+      const audioPerm = await VoiceRecorder.requestAudioRecordingPermission();
+      if (!audioPerm.value) {
+        alert("Permiso de micrófono denegado.");
+        return;
+      }
+      await SpeechRecognition.requestPermissions();
+
+      transcriptRef.current = "";
+      
+      // 2. Iniciar grabación de audio
+      await VoiceRecorder.startRecording();
+      
+      // 3. Iniciar transcripción de texto en tiempo real
+      await SpeechRecognition.start({
+        language: "es-ES",
+        partialResults: true,
+        popup: false,
+      });
+
+      SpeechRecognition.addListener('partialResults', (data) => {
+         if (data.matches && data.matches.length > 0) {
+             transcriptRef.current = data.matches[0];
+         }
+      });
+
+      setIsRecording(true);
+    } catch (error) {
+      alert("No se pudo iniciar la grabación: " + error.message);
+    }
+  };
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
