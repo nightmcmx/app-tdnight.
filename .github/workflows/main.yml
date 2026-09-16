@@ -1,47 +1,40 @@
-name: Build iOS App (diagnóstico)
+name: Compilar app nativa iOS
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_dispatch: # Te permite correrlo manualmente con el botón
 
 jobs:
-  build-ios:
+  build:
+    name: Build iOS App
     runs-on: macos-latest
 
     steps:
-      - name: Checkout repository
+      - name: Descargar el código
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
+          node-version: '20'
 
-      - name: Install JS dependencies
-        run: npm ci
+      - name: Instalar dependencias web
+        run: npm install
 
-      - name: Verify native plugin packages are installed
-        run: |
-          echo "--- Versión de Capacitor CLI y core ---"
-          npx cap --version
-          npm ls @capacitor/core
-          echo "--- Paquetes de voz instalados ---"
-          npm ls capacitor-voice-recorder || echo "‼️ capacitor-voice-recorder NO está en node_modules"
-          npm ls @capacitor-community/speech-recognition || echo "‼️ speech-recognition NO está en node_modules"
-
-      - name: Build web assets (Vite)
+      - name: Compilar código web (Vite)
         run: npm run build
 
-      - name: Sync Capacitor iOS project
+      - name: Sincronizar plugins de Capacitor
+        # Este comando actualiza el Swift Package Manager automáticamente
         run: npx cap sync ios
 
-      # --- Sin suposiciones: mostramos TODO lo que hay dentro de ios/ ---
-      - name: Dump full ios/ tree (esto es lo importante)
+      - name: Compilar app nativa en Xcode (Sin firma)
         run: |
-          echo "===== ARCHIVOS dentro de ios/ ====="
-          find ios -type f | sort
-          echo ""
-          echo "===== CARPETAS dentro de ios/ ====="
-          find ios -type d | sort
+          cd ios/App
+          # Usamos App.xcodeproj directamente porque no hay CocoaPods (.xcworkspace)
+          xcodebuild clean build \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
