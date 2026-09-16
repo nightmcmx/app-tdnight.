@@ -3,6 +3,9 @@ name: Migrar iOS de SPM a CocoaPods (correr una sola vez)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   migrate:
     runs-on: macos-latest
@@ -20,9 +23,6 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
-      # No existe "npx cap rm" — la documentación oficial de Capacitor 8
-      # dice que para cambiar de SPM a CocoaPods hay que borrar la carpeta
-      # ios/ directamente y volver a generarla.
       - name: Remove current SPM-based iOS project
         run: rm -rf ios
 
