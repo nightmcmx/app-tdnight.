@@ -1,52 +1,66 @@
-name: Compilar app nativa iOS
+name: Build iOS App
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Build iOS App
+  build-ios:
     runs-on: macos-latest
 
     steps:
-      - name: Descargar el código
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
-      - name: Instalar dependencias web
-        run: npm install
+      - name: Install JS dependencies
+        run: npm ci
 
-      - name: Compilar código web (Vite)
+      - name: Build web assets (Vite)
         run: npm run build
 
-      - name: Sincronizar plugins de Capacitor
+      - name: Sync Capacitor iOS project
         run: npx cap sync ios
 
-      - name: Compilar app nativa en Xcode (Sin firma)
+      - name: Verify plugins linked correctly (sanity check)
+        run: |
+          grep -i "voicerecorder\|speechrecognition" ios/App/Podfile \
+            && echo "✅ Los plugins de voz aparecen en el Podfile" \
+            || (echo "‼️ Los plugins de voz NO aparecen en el Podfile" && exit 1)
+
+      - name: Install CocoaPods dependencies
         run: |
           cd ios/App
-          xcodebuild clean build \
-            -project App.xcodeproj \
+          pod install --repo-update
+
+      - name: Build unsigned archive
+        run: |
+          cd ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
             -scheme App \
             -configuration Release \
-            -destination 'generic/platform=iOS' \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            -archivePath build/App.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CONFIGURATION_BUILD_DIR=${PWD}/build/Release-iphoneos
+            clean archive
 
-      - name: Empaquetar a IPA
+      - name: Package .ipa
         run: |
-          cd ios/App/build/Release-iphoneos
-          mkdir Payload
-          cp -r App.app Payload/
-          zip -r unpaso.ipa Payload
+          cd ios/App/build/App.xcarchive/Products/Applications
+          mkdir -p Payload
+          cp -r *.app Payload/
+          zip -r ../../../../App-unsigned.ipa Payload
 
-      - name: Entregar archivo final
+      - name: Upload .ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: UnPaso-App
-          path: ios/App/build/Release-iphoneos/unpaso.ipa
+          name: app-unsigned-ipa
+          path: ios/App/App-unsigned.ipa
