@@ -1,4 +1,4 @@
-name: Build iOS App
+name: Build iOS App (diagnóstico)
 
 on:
   push:
@@ -37,64 +37,11 @@ jobs:
       - name: Sync Capacitor iOS project
         run: npx cap sync ios
 
-      # --- Ya no adivinamos la carpeta: la detectamos ---
-      - name: Detect Capacitor iOS app folder
+      # --- Sin suposiciones: mostramos TODO lo que hay dentro de ios/ ---
+      - name: Dump full ios/ tree (esto es lo importante)
         run: |
-          echo "--- Estructura real de ios/ (hasta 3 niveles) ---"
-          find ios -maxdepth 3 -type d
-          WORKSPACE=$(find ios -name "*.xcworkspace" -not -path "*Pods.xcworkspace*" | head -1)
-          if [ -z "$WORKSPACE" ]; then
-            echo "‼️ No se encontró ningún .xcworkspace. cap sync pudo no haber corrido sobre un proyecto ios/ válido."
-            exit 1
-          fi
-          APP_DIR=$(dirname "$WORKSPACE")
-          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
-          echo "✅ Carpeta real detectada: $APP_DIR"
-          echo "✅ Scheme detectado: $SCHEME"
-          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
-          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
-
-      - name: Show generated Podfile
-        run: |
-          echo "--- Contenido de $APP_DIR/Podfile ---"
-          cat "$APP_DIR/Podfile"
-          echo "--- ¿Aparece VoiceRecorder o SpeechRecognition? ---"
-          grep -i "voicerecorder\|speechrecognition" "$APP_DIR/Podfile" || echo "‼️ NINGUNO de los dos plugins aparece en el Podfile"
-
-      - name: Install CocoaPods dependencies
-        run: |
-          cd "$APP_DIR"
-          pod install --repo-update
-
-      - name: Show installed pods
-        run: |
-          echo "--- Buscando los plugins de voz en Podfile.lock ---"
-          grep -i "voicerecorder\|speechrecognition" "$APP_DIR/Podfile.lock" || echo "‼️ No están en Podfile.lock tampoco"
-          echo "--- Carpetas dentro de $APP_DIR/Pods ---"
-          ls "$APP_DIR/Pods" | grep -i "voice\|speech" || echo "‼️ No hay carpetas de esos pods en $APP_DIR/Pods"
-
-      - name: Build unsigned archive
-        run: |
-          cd "$APP_DIR"
-          xcodebuild \
-            -workspace "$SCHEME.xcworkspace" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            -archivePath build/App.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            clean archive
-
-      - name: Package .ipa
-        run: |
-          cd "$APP_DIR/build/App.xcarchive/Products/Applications"
-          mkdir -p Payload
-          cp -r *.app Payload/
-          zip -r "../../../../App-unsigned.ipa" Payload
-
-      - name: Upload .ipa artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-unsigned-ipa
-          path: ${{ env.APP_DIR }}/App-unsigned.ipa
+          echo "===== ARCHIVOS dentro de ios/ ====="
+          find ios -type f | sort
+          echo ""
+          echo "===== CARPETAS dentro de ios/ ====="
+          find ios -type d | sort
