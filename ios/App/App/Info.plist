@@ -65,4 +65,8 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>
+	<key>NSMicrophoneUsageDescription</key>
+		<string>Un Paso necesita el micrófono para grabar tus notas de voz.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+		<string>Un Paso usa reconocimiento de voz para transcribir tus notas.</string>
 </plist>
