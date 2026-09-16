@@ -15,7 +15,7 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22' # <-- ¡AQUÍ ESTÁ EL CAMBIO!
+          node-version: '22'
 
       - name: Instalar dependencias web
         run: npm install
@@ -36,7 +36,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO
-            - name: Empaquetar a IPA
+
+      - name: Empaquetar a IPA
         run: |
           cd ios/App/build/Release-iphoneos
           mkdir Payload
