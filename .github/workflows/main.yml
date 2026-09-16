@@ -1,7 +1,7 @@
 name: Compilar app nativa iOS
 
 on:
-  workflow_dispatch: # Te permite correrlo manualmente con el botón
+  workflow_dispatch:
 
 jobs:
   build:
@@ -15,7 +15,7 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22' # <-- ¡AQUÍ ESTÁ EL CAMBIO!
 
       - name: Instalar dependencias web
         run: npm install
@@ -24,13 +24,11 @@ jobs:
         run: npm run build
 
       - name: Sincronizar plugins de Capacitor
-        # Este comando actualiza el Swift Package Manager automáticamente
         run: npx cap sync ios
 
       - name: Compilar app nativa en Xcode (Sin firma)
         run: |
           cd ios/App
-          # Usamos App.xcodeproj directamente porque no hay CocoaPods (.xcworkspace)
           xcodebuild clean build \
             -project App.xcodeproj \
             -scheme App \
