@@ -22,7 +22,6 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
-      # --- Diagnóstico 1: ¿de verdad se instalaron los paquetes nativos? ---
       - name: Verify native plugin packages are installed
         run: |
           echo "--- Versión de Capacitor CLI y core ---"
@@ -38,32 +37,48 @@ jobs:
       - name: Sync Capacitor iOS project
         run: npx cap sync ios
 
-      # --- Diagnóstico 2: ¿cap sync realmente agregó los pods al Podfile? ---
+      # --- Ya no adivinamos la carpeta: la detectamos ---
+      - name: Detect Capacitor iOS app folder
+        run: |
+          echo "--- Estructura real de ios/ (hasta 3 niveles) ---"
+          find ios -maxdepth 3 -type d
+          WORKSPACE=$(find ios -name "*.xcworkspace" -not -path "*Pods.xcworkspace*" | head -1)
+          if [ -z "$WORKSPACE" ]; then
+            echo "‼️ No se encontró ningún .xcworkspace. cap sync pudo no haber corrido sobre un proyecto ios/ válido."
+            exit 1
+          fi
+          APP_DIR=$(dirname "$WORKSPACE")
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "✅ Carpeta real detectada: $APP_DIR"
+          echo "✅ Scheme detectado: $SCHEME"
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
+
       - name: Show generated Podfile
         run: |
-          echo "--- Contenido de ios/App/Podfile ---"
-          cat ios/App/Podfile
+          echo "--- Contenido de $APP_DIR/Podfile ---"
+          cat "$APP_DIR/Podfile"
           echo "--- ¿Aparece VoiceRecorder o SpeechRecognition? ---"
-          grep -i "voicerecorder\|speechrecognition" ios/App/Podfile || echo "‼️ NINGUNO de los dos plugins aparece en el Podfile"
+          grep -i "voicerecorder\|speechrecognition" "$APP_DIR/Podfile" || echo "‼️ NINGUNO de los dos plugins aparece en el Podfile"
 
       - name: Install CocoaPods dependencies
         run: |
-          cd ios/App
+          cd "$APP_DIR"
           pod install --repo-update
 
-      # --- Diagnóstico 3: ¿CocoaPods resolvió e instaló esos pods? ---
       - name: Show installed pods
         run: |
-          echo "--- Pods instalados (buscando los plugins de voz) ---"
-          grep -i "voicerecorder\|speechrecognition" ios/App/Podfile.lock || echo "‼️ No están en Podfile.lock tampoco"
-          ls ios/App/Pods | grep -i "voice\|speech" || echo "‼️ No hay carpetas de esos pods en ios/App/Pods"
+          echo "--- Buscando los plugins de voz en Podfile.lock ---"
+          grep -i "voicerecorder\|speechrecognition" "$APP_DIR/Podfile.lock" || echo "‼️ No están en Podfile.lock tampoco"
+          echo "--- Carpetas dentro de $APP_DIR/Pods ---"
+          ls "$APP_DIR/Pods" | grep -i "voice\|speech" || echo "‼️ No hay carpetas de esos pods en $APP_DIR/Pods"
 
       - name: Build unsigned archive
         run: |
-          cd ios/App
+          cd "$APP_DIR"
           xcodebuild \
-            -workspace App.xcworkspace \
-            -scheme App \
+            -workspace "$SCHEME.xcworkspace" \
+            -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -73,13 +88,13 @@ jobs:
 
       - name: Package .ipa
         run: |
-          cd ios/App/build/App.xcarchive/Products/Applications
+          cd "$APP_DIR/build/App.xcarchive/Products/Applications"
           mkdir -p Payload
           cp -r *.app Payload/
-          zip -r ../../../../App-unsigned.ipa Payload
+          zip -r "../../../../App-unsigned.ipa" Payload
 
       - name: Upload .ipa artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-unsigned-ipa
-          path: ios/App/App-unsigned.ipa
+          path: ${{ env.APP_DIR }}/App-unsigned.ipa
