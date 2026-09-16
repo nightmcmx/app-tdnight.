@@ -20,11 +20,14 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
+      # No existe "npx cap rm" — la documentación oficial de Capacitor 8
+      # dice que para cambiar de SPM a CocoaPods hay que borrar la carpeta
+      # ios/ directamente y volver a generarla.
       - name: Remove current SPM-based iOS project
-        run: npx cap rm ios
+        run: rm -rf ios
 
       - name: Re-add iOS project using CocoaPods
-        run: npx cap add ios --packagemanager cocoapods
+        run: npx cap add ios --packagemanager CocoaPods
 
       - name: Verify Podfile was created
         run: |
