@@ -1,46 +1,85 @@
-name: Compilar app nativa iOS
+name: Build iOS App
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Build iOS IPA
+  build-ios:
     runs-on: macos-latest
 
     steps:
-      - name: Descargar el código
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
+          cache: 'npm'
 
-      - name: Instalar dependencias web
-        run: npm install
+      - name: Install JS dependencies
+        run: npm ci
 
-      - name: Compilar Vite (dist)
+      # --- Diagnóstico 1: ¿de verdad se instalaron los paquetes nativos? ---
+      - name: Verify native plugin packages are installed
+        run: |
+          echo "--- Versión de Capacitor CLI y core ---"
+          npx cap --version
+          npm ls @capacitor/core
+          echo "--- Paquetes de voz instalados ---"
+          npm ls capacitor-voice-recorder || echo "‼️ capacitor-voice-recorder NO está en node_modules"
+          npm ls @capacitor-community/speech-recognition || echo "‼️ speech-recognition NO está en node_modules"
+
+      - name: Build web assets (Vite)
         run: npm run build
 
-      - name: Generar iOS desde cero
-        run: |
-          rm -rf ios
-          npm install @capacitor/ios
-          npx cap add ios
-          npx cap sync ios
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
 
-      - name: Compilar Xcode a IPA (Sin firma)
+      # --- Diagnóstico 2: ¿cap sync realmente agregó los pods al Podfile? ---
+      - name: Show generated Podfile
+        run: |
+          echo "--- Contenido de ios/App/Podfile ---"
+          cat ios/App/Podfile
+          echo "--- ¿Aparece VoiceRecorder o SpeechRecognition? ---"
+          grep -i "voicerecorder\|speechrecognition" ios/App/Podfile || echo "‼️ NINGUNO de los dos plugins aparece en el Podfile"
+
+      - name: Install CocoaPods dependencies
         run: |
           cd ios/App
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO archive -archivePath App.xcarchive
-          cd App.xcarchive/Products/Applications
-          mkdir Payload
-          cp -R App.app Payload/
-          zip -r ../../../../App.ipa Payload/
-          
-      - name: Entregar el archivo final
+          pod install --repo-update
+
+      # --- Diagnóstico 3: ¿CocoaPods resolvió e instaló esos pods? ---
+      - name: Show installed pods
+        run: |
+          echo "--- Pods instalados (buscando los plugins de voz) ---"
+          grep -i "voicerecorder\|speechrecognition" ios/App/Podfile.lock || echo "‼️ No están en Podfile.lock tampoco"
+          ls ios/App/Pods | grep -i "voice\|speech" || echo "‼️ No hay carpetas de esos pods en ios/App/Pods"
+
+      - name: Build unsigned archive
+        run: |
+          cd ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            -archivePath build/App.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            clean archive
+
+      - name: Package .ipa
+        run: |
+          cd ios/App/build/App.xcarchive/Products/Applications
+          mkdir -p Payload
+          cp -r *.app Payload/
+          zip -r ../../../../App-unsigned.ipa Payload
+
+      - name: Upload .ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Mi-App-iOS
-          path: '**/*.ipa'
+          name: app-unsigned-ipa
+          path: ios/App/App-unsigned.ipa
