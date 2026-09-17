@@ -7,8 +7,10 @@ import {
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
   Music2, GraduationCap, HeartPulse, Wallet,
 } from "lucide-react";
-import { VoiceRecorder } from 'capacitor-voice-recorder';
-import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+
+// Súbele este número cada vez que compiles una versión nueva —
+// te ayuda a confirmar en el celular que estás probando el build correcto.
+const APP_VERSION = "2026-09-16.1";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -24,7 +26,7 @@ const shuffleArray = (arr) => {
 };
 
 // ---------- Persistencia local (guardado en el propio teléfono) ----------
-const todayKey = () => new Date().toISOString().slice(0, 10);
+const todayKey = () => localISO(new Date());
 
 function loadLocal(key, fallback) {
   try {
@@ -1243,7 +1245,29 @@ function AudioNoteItem({ nota, onDelete }) {
 // ===================================================================
 // Utilidades de fecha compartidas
 // ===================================================================
-function todayISO() { return new Date().toISOString().slice(0, 10); }
+const GREETINGS = [
+  { title: "Hola 👋", sub: "Solo te vamos a pedir una cosa a la vez." },
+  { title: "Qué bueno verte", sub: "Un paso a la vez, sin prisa." },
+  { title: "Hola de nuevo", sub: "Aquí seguimos, sin presión." },
+  { title: "Bienvenido de vuelta", sub: "Vamos con calma hoy." },
+  { title: "Hola 🌿", sub: "Lo que puedas hoy ya es suficiente." },
+  { title: "Qué tal", sub: "Empecemos con algo pequeño." },
+  { title: "Hola otra vez", sub: "Cada momento cuenta, a tu ritmo." },
+  { title: "Aquí estás", sub: "Eso ya es un buen comienzo." },
+  { title: "Hola ✨", sub: "No hay prisa, solo el siguiente paso." },
+  { title: "Buen momento para entrar", sub: "Vamos viendo qué sigue." },
+];
+
+function localISO(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function todayISO() {
+  return localISO(new Date());
+}
 
 function useTodayISO() {
   const [today, setToday] = useState(() => todayISO());
@@ -1551,7 +1575,7 @@ function EjercicioPanel() {
     let d = new Date();
     // eslint-disable-next-line no-constant-condition
     while (true) {
-      const iso = d.toISOString().slice(0, 10);
+      const iso = localISO(d);
       if (log.includes(iso)) { streak++; d.setDate(d.getDate() - 1); } else break;
     }
   }
@@ -1894,6 +1918,7 @@ async function scheduleAllNotifications() {
 
 export default function App() {
   const [tab, setTab] = useState("inicio");
+  const [greeting] = useState(() => pickRandom(GREETINGS));
   const [dark, setDark] = useState(() => loadLocal("unpaso_dark", false));
 
   const dailyStored = loadLocal("unpaso_daily", null);
@@ -1966,60 +1991,59 @@ export default function App() {
 
   const toggleGrabarYTranscribir = async () => {
     if (isRecording) {
-      try {
-        // Detener grabación de audio
-        const audioResult = await VoiceRecorder.stopRecording();
-        // Detener transcripción
-        await SpeechRecognition.stop();
-        setIsRecording(false);
-        
-        // Convertir el audio en base64 a un Blob para que tu reproductor lo entienda
-        const res = await fetch(`data:${audioResult.value.mimeType};base64,${audioResult.value.recordDataBase64}`);
-        const audioBlob = await res.blob();
-        
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
+      if (recognitionRef.current) recognitionRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      transcriptRef.current = "";
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/mp4" });
         const nuevaNota = { id: Date.now(), audioBlob, texto: transcriptRef.current.trim() };
         setAudioNotes((prev) => {
           const updated = [nuevaNota, ...prev];
           localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
           return updated;
         });
-      } catch (e) {
-        console.error("Error al detener", e);
-        setIsRecording(false);
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        const rec = new SR();
+        rec.lang = "es-ES";
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.onresult = (e) => {
+          let text = "";
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            text += e.results[i][0].transcript + " ";
+          }
+          transcriptRef.current += text;
+        };
+        rec.onerror = () => {};
+        recognitionRef.current = rec;
+        rec.start();
       }
-      return;
-    }
-
-    try {
-      // 1. Pedir permisos nativos a iOS (aquí saldrá la alerta real)
-      const audioPerm = await VoiceRecorder.requestAudioRecordingPermission();
-      if (!audioPerm.value) {
-        alert("Permiso de micrófono denegado.");
-        return;
-      }
-      await SpeechRecognition.requestPermissions();
-
-      transcriptRef.current = "";
-      
-      // 2. Iniciar grabación de audio
-      await VoiceRecorder.startRecording();
-      
-      // 3. Iniciar transcripción de texto en tiempo real
-      await SpeechRecognition.start({
-        language: "es-ES",
-        partialResults: true,
-        popup: false,
-      });
-
-      SpeechRecognition.addListener('partialResults', (data) => {
-         if (data.matches && data.matches.length > 0) {
-             transcriptRef.current = data.matches[0];
-         }
-      });
 
       setIsRecording(true);
     } catch (error) {
-      alert("No se pudo iniciar la grabación: " + error.message);
+      alert("No se pudo acceder al micrófono. Revisa los permisos en Ajustes.");
     }
   };
 
@@ -2212,8 +2236,9 @@ export default function App() {
         * { box-sizing: border-box; }
 
         .page {
-          min-height: 100dvh;
+          height: 100dvh;
           width: 100%;
+          overflow: hidden;
           background: var(--backdrop);
           font-family: 'Sora', sans-serif;
           color: var(--ink);
@@ -2222,7 +2247,8 @@ export default function App() {
 
         .phone {
           width: 100%;
-          min-height: 100dvh;
+          height: 100dvh;
+          overflow: hidden;
           background: var(--paper);
           display: flex;
           flex-direction: column;
@@ -2524,6 +2550,7 @@ export default function App() {
         .stat-label { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
 
         .affirm { margin-top: 20px; font-size: 13px; color: var(--ink-soft); text-align: center; line-height: 1.6; }
+        .build-tag { margin-top: 24px; font-size: 10.5px; color: var(--ink-soft); opacity: 0.5; text-align: center; }
 
         /* Nav */
         .task-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -2538,7 +2565,7 @@ export default function App() {
         .task-progress-btn { align-self: flex-start; background: var(--sage); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 12.5px; cursor: pointer; }
         .meal-time-row { display: flex; align-items: center; gap: 10px; }
 
-        .navbar { display: flex; border-top: 1px solid var(--line); background: var(--paper); padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px; }
+        .navbar { display: flex; flex-shrink: 0; border-top: 1px solid var(--line); background: var(--paper); padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px; }
         .nav-btn { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; cursor: pointer; color: var(--ink-soft); font-size: 10.5px; font-family: 'Sora', sans-serif; }
         .nav-btn.active { color: var(--sage-dark); }
       `}</style>
@@ -2551,8 +2578,8 @@ export default function App() {
         <div className="screen">
           {tab === "inicio" && (
             <>
-              <p className="greeting">Hola 👋</p>
-              <p className="subline">Solo te vamos a pedir una cosa a la vez.</p>
+              <p className="greeting">{greeting.title}</p>
+              <p className="subline">{greeting.sub}</p>
 
               <div className="step-card">
                 {celebrate && (
@@ -2910,6 +2937,8 @@ export default function App() {
               </div>
 
               <p className="affirm">Hoy avanzaste, aunque no se vea perfecto. Mañana hay otra oportunidad, no una deuda pendiente.</p>
+
+              <p className="build-tag">Un Paso · build {APP_VERSION}</p>
             </>
           )}
         </div>
