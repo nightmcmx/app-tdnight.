@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import localforage from "localforage";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { VoiceRecorder } from "capacitor-voice-recorder";
+import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import {
   Home, Mic, Timer as TimerIcon, Sparkles, Check, Shuffle, Play, Pause, RotateCcw,
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
@@ -8,9 +10,7 @@ import {
   Music2, GraduationCap, HeartPulse, Wallet,
 } from "lucide-react";
 
-// Súbele este número cada vez que compiles una versión nueva —
-// te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-16.1";
+const APP_VERSION = "2026-09-18.2";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -25,7 +25,7 @@ const shuffleArray = (arr) => {
   return a;
 };
 
-// ---------- Persistencia local (guardado en el propio teléfono) ----------
+// ---------- Persistencia local ----------
 const todayKey = () => localISO(new Date());
 
 function loadLocal(key, fallback) {
@@ -40,9 +40,7 @@ function loadLocal(key, fallback) {
 function saveLocal(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {
-    // almacenamiento no disponible; la app sigue funcionando en memoria
-  }
+  } catch (e) {}
 }
 
 function usePersistentNumber(key, initial) {
@@ -117,16 +115,13 @@ function noteColorHex(key, dark) {
 
 // ---------- Datos para minijuegos ----------
 const TILE_COLORS = ["sage", "coral", "mist", "amber"];
-
 const EMOJI_SET = ["🍀", "🌙", "⭐", "🔥", "🌊", "🍁", "🐚", "🎈", "🌻", "🍄"];
-
 const WORD_BANK = [
   "CALMA", "ENFOQUE", "MEMORIA", "RUTINA", "DESCANSO", "ORDEN", "CLARIDAD", "AVANCE",
   "LOGRO", "RITMO", "PROGRESO", "PACIENCIA", "CONSTANCIA", "EQUILIBRIO", "ENERGIA",
   "SILENCIO", "BIENESTAR", "GRATITUD", "PRESENCIA", "ENTUSIASMO", "CREATIVIDAD",
   "DISCIPLINA", "MOTIVACION", "SERENIDAD",
 ];
-
 const LYNX_BASES = ["#5C8374", "#E8825F", "#D9A441", "#8C8FB8", "#B65C5C", "#5C86B6"];
 
 function shiftLightness(hex, amt) {
@@ -138,7 +133,7 @@ function shiftLightness(hex, amt) {
 }
 
 // ===================================================================
-// MINIJUEGOS — cada uno es un componente independiente, autocontenido
+// MINIJUEGOS 
 // ===================================================================
 
 function SequenceGame() {
@@ -253,8 +248,7 @@ function FocusGame() {
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, oddIndex]);
+  }, [status, oddIndex, score, best, setBest]);
 
   const handleTap = (idx) => {
     if (status !== "playing") return;
@@ -382,8 +376,7 @@ function PairsGame() {
       setLevel((l) => Math.min(l + 1, 2));
       setStatus("ended");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cards]);
+  }, [cards, status, moves, setBestMoves]);
 
   const handleTap = (idx) => {
     if (busy || cards[idx].matched || flipped.includes(idx) || flipped.length === 2) return;
@@ -618,8 +611,7 @@ function LynxGame() {
       });
     }, 130);
     return () => clearInterval(intervalRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, oddIndex]);
+  }, [status, oddIndex, score, best, setBest]);
 
   const handleTap = (idx) => {
     if (status !== "playing") return;
@@ -735,8 +727,7 @@ function ClassifierGame() {
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, num]);
+  }, [status, num, score, best, setBest]);
 
   const answer = (choice) => {
     if (status !== "playing") return;
@@ -951,8 +942,7 @@ function SprintMathGame() {
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, a, b]);
+  }, [status, a, b, streak, best, setBest]);
 
   const handleTap = (idx) => {
     if (status !== "playing") return;
@@ -1167,8 +1157,7 @@ function SearchGame() {
       });
     }, 130);
     return () => clearInterval(intervalRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, roundId]);
+  }, [status, roundId, streak, best, setBest]);
 
   const handleAnswer = (count) => {
     if (status !== "playing") return;
@@ -1226,10 +1215,19 @@ function AudioNoteItem({ nota, onDelete }) {
   const [url, setUrl] = useState(null);
 
   useEffect(() => {
-    const objectUrl = URL.createObjectURL(nota.audioBlob);
-    setUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [nota.audioBlob]);
+    // Manejo robusto: Usa base64 si está presente, sino intenta con Blob (para compatibilidad de las notas antiguas)
+    if (nota.audioBase64) {
+      setUrl(`data:${nota.mimeType || 'audio/aac'};base64,${nota.audioBase64}`);
+    } else if (nota.audioBlob) {
+      try {
+        const objectUrl = URL.createObjectURL(nota.audioBlob);
+        setUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+      } catch (e) {
+        console.error("Blob no es válido");
+      }
+    }
+  }, [nota]);
 
   return (
     <div className="thought-item audio-note-item">
@@ -1237,7 +1235,7 @@ function AudioNoteItem({ nota, onDelete }) {
         <span>🎙️ {nota.texto || "Nota de voz"}</span>
         <button onClick={() => onDelete(nota.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
       </div>
-      {url && <audio controls src={url} className="audio-player" />}
+      {url ? <audio controls src={url} className="audio-player" /> : <p className="mic-note" style={{margin:0}}>Error de audio</p>}
     </div>
   );
 }
@@ -1832,7 +1830,7 @@ function FinanzasTab({ onBack }) {
 }
 
 // ===================================================================
-// Notificaciones locales (requiere @capacitor/local-notifications)
+// Notificaciones locales
 // ===================================================================
 async function scheduleAllNotifications() {
   try {
@@ -1907,13 +1905,11 @@ async function scheduleAllNotifications() {
     if (notifications.length > 0) {
       await LocalNotifications.schedule({ notifications });
     }
-  } catch (e) {
-    // El plugin de notificaciones no está disponible en este entorno (ej. navegador de escritorio)
-  }
+  } catch (e) {}
 }
 
 // ===================================================================
-// APP
+// APP PRINCIPAL
 // ===================================================================
 
 export default function App() {
@@ -1950,23 +1946,19 @@ export default function App() {
   // --- Captura rápida ---
   const [thoughts, setThoughts] = useState(() => loadLocal("unpaso_thoughts", []));
   const [draft, setDraft] = useState("");
-  const [micSupported, setMicSupported] = useState(true);
-  const recognitionRef = useRef(null);
 
-  // --- Notas de voz: graba audio real + transcribe al mismo tiempo ---
+  // --- Notas de voz (Nativo: Audio + Transcripción simultánea) ---
   const AUDIO_NOTES_KEY = "unpaso_audio_notes";
   const [audioNotes, setAudioNotes] = useState([]);
   const [isRecording, setIsRecording] = useState(false);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
   const transcriptRef = useRef("");
+  const speechListenerRef = useRef(null);
 
   useEffect(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    setMicSupported(!!SR);
-  }, []);
+    // Inicializar Capacitor Voice y Speech Plugins
+    VoiceRecorder.requestAudioRecordingPermission().catch(()=>{});
+    SpeechRecognition.requestPermissions().catch(()=>{});
 
-  useEffect(() => {
     localforage.getItem(AUDIO_NOTES_KEY).then((saved) => {
       if (saved) setAudioNotes(saved);
     }).catch(() => {});
@@ -1991,59 +1983,70 @@ export default function App() {
 
   const toggleGrabarYTranscribir = async () => {
     if (isRecording) {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        mediaRecorderRef.current.stop();
-      }
-      if (recognitionRef.current) recognitionRef.current.stop();
+      // Detener audio nativo
+      const audioResult = await VoiceRecorder.stopRecording();
+      let finalTranscript = transcriptRef.current;
+      
+      // Detener transcripción nativa
+      try {
+         await SpeechRecognition.stop();
+         if (speechListenerRef.current) speechListenerRef.current.remove();
+      } catch(e){}
+
+      const nuevaNota = { 
+        id: Date.now(), 
+        audioBase64: audioResult.value.recordDataBase64, 
+        mimeType: audioResult.value.mimeType,
+        texto: finalTranscript.trim() || "Nota de voz" 
+      };
+
+      setAudioNotes((prev) => {
+        const updated = [nuevaNota, ...prev];
+        localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
+        return updated;
+      });
+
       setIsRecording(false);
       return;
     }
 
+    // Iniciar Grabación
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      audioChunksRef.current = [];
+      const recPerm = await VoiceRecorder.hasAudioRecordingPermission();
+      if (!recPerm.value) await VoiceRecorder.requestAudioRecordingPermission();
+
+      const speechPerm = await SpeechRecognition.checkPermissions();
+      if (speechPerm.speechRecognition !== 'granted') await SpeechRecognition.requestPermissions();
+
       transcriptRef.current = "";
+      
+      // Listener nativo para resultados parciales (Capacitor)
+      if (speechListenerRef.current) speechListenerRef.current.remove();
+      speechListenerRef.current = await SpeechRecognition.addListener('partialResults', (data) => {
+        if (data.matches && data.matches.length > 0) {
+          transcriptRef.current = data.matches.join(' ');
+        }
+      });
 
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data);
-      };
+      // Iniciamos el audio nativo primero
+      await VoiceRecorder.startRecording();
 
-      recorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/mp4" });
-        const nuevaNota = { id: Date.now(), audioBlob, texto: transcriptRef.current.trim() };
-        setAudioNotes((prev) => {
-          const updated = [nuevaNota, ...prev];
-          localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
-          return updated;
+      // Iniciamos la transcripción nativa. Envuelvo en try/catch para que no bloquee el audio
+      // si iOS decide restringir el mic doble.
+      try {
+        await SpeechRecognition.start({
+          language: "es-MX",
+          maxResults: 1,
+          partialResults: true,
+          popup: false,
         });
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      recorder.start();
-      mediaRecorderRef.current = recorder;
-
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (SR) {
-        const rec = new SR();
-        rec.lang = "es-ES";
-        rec.continuous = true;
-        rec.interimResults = false;
-        rec.onresult = (e) => {
-          let text = "";
-          for (let i = e.resultIndex; i < e.results.length; i++) {
-            text += e.results[i][0].transcript + " ";
-          }
-          transcriptRef.current += text;
-        };
-        rec.onerror = () => {};
-        recognitionRef.current = rec;
-        rec.start();
+      } catch (speechError) {
+        console.warn("Speech engine fallback", speechError);
       }
 
       setIsRecording(true);
     } catch (error) {
-      alert("No se pudo acceder al micrófono. Revisa los permisos en Ajustes.");
+      alert("No se pudo acceder al micrófono o no hay permisos concedidos en Ajustes.");
     }
   };
 
@@ -2057,8 +2060,8 @@ export default function App() {
   const [noteDraftColor, setNoteDraftColor] = useState("none");
   const [noteDraftLabel, setNoteDraftLabel] = useState("");
   const [noteFilter, setNoteFilter] = useState("todas");
+  const [noteSearch, setNoteSearch] = useState("");
   const [noteListening, setNoteListening] = useState(false);
-  const noteRecognitionRef = useRef(null);
 
   const openNewNote = () => {
     setEditingNoteId(null);
@@ -2106,26 +2109,32 @@ export default function App() {
   const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
   const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)));
 
-  const toggleNoteDictation = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
+  const toggleNoteDictation = async () => {
     if (noteListening) {
-      noteRecognitionRef.current && noteRecognitionRef.current.stop();
       setNoteListening(false);
       return;
     }
-    const rec = new SR();
-    rec.lang = "es-ES";
-    rec.interimResults = false;
-    rec.onresult = (e) => {
-      const text = e.results[0][0].transcript;
-      setNoteDraftBody((d) => (d ? d + " " + text : text));
-    };
-    rec.onerror = () => setNoteListening(false);
-    rec.onend = () => setNoteListening(false);
-    noteRecognitionRef.current = rec;
-    setNoteListening(true);
-    rec.start();
+    try {
+      setNoteListening(true);
+      const hasPerm = await SpeechRecognition.checkPermissions();
+      if (hasPerm.speechRecognition !== 'granted') await SpeechRecognition.requestPermissions();
+
+      const result = await SpeechRecognition.start({
+        language: "es-MX",
+        maxResults: 1,
+        prompt: "Habla ahora...",
+        partialResults: false,
+        popup: false,
+      });
+
+      if (result && result.matches && result.matches.length > 0) {
+         setNoteDraftBody((d) => (d ? d + " " + result.matches[0] : result.matches[0]));
+      }
+    } catch (e) {
+      console.warn("Dictado cancelado o falló", e);
+    } finally {
+      setNoteListening(false);
+    }
   };
 
   const uniqueLabels = Array.from(new Set([
@@ -2135,6 +2144,8 @@ export default function App() {
 
   const visibleNotes = notes
     .filter((n) => {
+      const matchesSearch = !noteSearch || (n.title || "").toLowerCase().includes(noteSearch.toLowerCase()) || (n.body || "").toLowerCase().includes(noteSearch.toLowerCase());
+      if (!matchesSearch) return false;
       if (noteFilter === "archivadas") return n.archived;
       if (noteFilter === "todas") return !n.archived;
       return !n.archived && n.label === noteFilter;
@@ -2447,7 +2458,7 @@ export default function App() {
         .search-grid { display: grid; grid-template-columns: repeat(4, 42px); grid-template-rows: repeat(4, 42px); gap: 6px; }
         .search-cell { display: flex; align-items: center; justify-content: center; font-size: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 
-        /* Notas */
+        /* Notas y Masonry (Estilo Keep) */
         .subtab-row { display: flex; gap: 8px; margin-bottom: 16px; }
         .subtab-btn {
           flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
@@ -2467,10 +2478,27 @@ export default function App() {
         .filter-chip.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
         .notes-list { display: flex; flex-direction: column; gap: 10px; }
-        .note-card { border: 1px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; }
+        
+        .notes-masonry {
+          column-count: 2;
+          column-gap: 12px;
+          margin-top: 10px;
+        }
+        .note-card { 
+          break-inside: avoid;
+          margin-bottom: 12px;
+          border: 1px solid var(--line); 
+          border-radius: 16px; 
+          padding: 14px; 
+          cursor: pointer; 
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        
         .note-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 4px; }
         .note-body { font-size: 13px; color: var(--ink); opacity: 0.85; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-        .note-label { display: inline-block; margin-top: 8px; font-size: 11px; background: rgba(0,0,0,0.08); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; }
+        .note-label { display: inline-block; margin-top: 8px; font-size: 11px; background: rgba(0,0,0,0.08); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; align-self: flex-start;}
         .note-actions { display: flex; gap: 10px; margin-top: 10px; justify-content: flex-end; }
         .note-actions button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 2px; }
 
@@ -2479,6 +2507,13 @@ export default function App() {
         .note-body-row { display: flex; gap: 8px; align-items: flex-start; }
         .note-body-input { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; resize: vertical; }
         .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; }
+
+        .search-wrap { position: relative; margin-bottom: 14px; }
+        .search-input { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px 10px 36px; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); outline: none; }
+        .search-icon { position: absolute; left: 12px; top: 10px; color: var(--ink-soft); pointer-events: none; }
+        
+        .fab { position: absolute; bottom: 80px; right: 20px; width: 56px; height: 56px; border-radius: 20px; background: var(--sage); color: #F7F4EC; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border: none; cursor: pointer; z-index: 10; transition: transform 0.2s; }
+        .fab:active { transform: scale(0.9); }
 
         .swatch-row { display: flex; gap: 8px; }
         .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
@@ -2716,12 +2751,15 @@ export default function App() {
                 <>
                   <p className="mic-note">Esto es lo mismo que guardas desde la pestaña Captura.</p>
                   <div className="thought-list">
-                    {thoughts.length === 0 && <p className="empty-state">Todavía no has capturado ninguna idea.</p>}
+                    {thoughts.length === 0 && audioNotes.length === 0 && <p className="empty-state">Todavía no has capturado ninguna idea.</p>}
                     {thoughts.map((t) => (
                       <div className="thought-item" key={t.id}>
                         <span>{t.text}</span>
                         <button onClick={() => removeThought(t.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
                       </div>
+                    ))}
+                    {audioNotes.map((n) => (
+                      <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
                     ))}
                   </div>
                 </>
@@ -2730,7 +2768,15 @@ export default function App() {
               {notesSubTab === "misNotas" && (
                 !noteEditorOpen ? (
                   <>
-                    <button className="new-note-btn" onClick={openNewNote}><Plus size={16} /> Nueva nota</button>
+                    <div className="search-wrap">
+                      <Search className="search-icon" size={16} />
+                      <input
+                        className="search-input"
+                        placeholder="Buscar en tus notas..."
+                        value={noteSearch}
+                        onChange={(e) => setNoteSearch(e.target.value)}
+                      />
+                    </div>
 
                     <div className="filter-row">
                       <button className={`filter-chip ${noteFilter === "todas" ? "active" : ""}`} onClick={() => setNoteFilter("todas")}>Todas</button>
@@ -2740,8 +2786,9 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className="notes-list">
-                      {visibleNotes.length === 0 && <p className="empty-state">No hay notas aquí todavía.</p>}
+                    {visibleNotes.length === 0 && <p className="empty-state">No se encontraron notas.</p>}
+
+                    <div className="notes-masonry">
                       {visibleNotes.map((n) => (
                         <div
                           key={n.id}
@@ -2766,6 +2813,10 @@ export default function App() {
                         </div>
                       ))}
                     </div>
+
+                    <button className="fab" onClick={openNewNote}>
+                      <Plus size={24} />
+                    </button>
                   </>
                 ) : (
                   <div className="note-editor">
@@ -2795,7 +2846,6 @@ export default function App() {
                           className={`swatch ${noteDraftColor === c ? "selected" : ""}`}
                           style={{ background: noteColorHex(c, dark) || "var(--paper)" }}
                           onClick={() => setNoteDraftColor(c)}
-                          aria-label={c}
                         />
                       ))}
                     </div>
@@ -2859,10 +2909,8 @@ export default function App() {
                 </button>
                 <button className="icon-btn send" onClick={saveThought} aria-label="Guardar"><Send size={16} /></button>
               </div>
-              {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
-              {micSupported && <div style={{ marginBottom: 20 }} />}
 
-              <div className="thought-list">
+              <div className="thought-list" style={{ marginTop: 20 }}>
                 {thoughts.length === 0 && audioNotes.length === 0 && (
                   <p className="empty-state">Aquí van a aparecer las ideas que captures.<br />Ninguna se pierde, ninguna se organiza sola — solo se guarda.</p>
                 )}
@@ -2946,6 +2994,7 @@ export default function App() {
         <div className="navbar">
           <button className={`nav-btn ${tab === "inicio" ? "active" : ""}`} onClick={() => setTab("inicio")}><Home size={19} />Inicio</button>
           <button className={`nav-btn ${tab === "captura" ? "active" : ""}`} onClick={() => setTab("captura")}><Mic size={19} />Captura</button>
+          <button className={`nav-btn ${tab === "notas" ? "active" : ""}`} onClick={() => setTab("notas")}><StickyNote size={19} />Notas</button>
           <button className={`nav-btn ${tab === "enfoque" ? "active" : ""}`} onClick={() => setTab("enfoque")}><TimerIcon size={19} />Enfoque</button>
           <button className={`nav-btn ${tab === "progreso" ? "active" : ""}`} onClick={() => setTab("progreso")}><Sparkles size={19} />Progreso</button>
         </div>
