@@ -7,10 +7,12 @@ import {
   Home, Mic, Timer as TimerIcon, Sparkles, Check, Shuffle, Play, Pause, RotateCcw,
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
-  Music2, GraduationCap, HeartPulse, Wallet,
+  Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle,
 } from "lucide-react";
 
-const APP_VERSION = "2026-09-18.2";
+// Súbele este número cada vez que compiles una versión nueva —
+// te ayuda a confirmar en el celular que estás probando el build correcto.
+const APP_VERSION = "2026-09-18.1";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -25,7 +27,7 @@ const shuffleArray = (arr) => {
   return a;
 };
 
-// ---------- Persistencia local ----------
+// ---------- Persistencia local (guardado en el propio teléfono) ----------
 const todayKey = () => localISO(new Date());
 
 function loadLocal(key, fallback) {
@@ -40,7 +42,9 @@ function loadLocal(key, fallback) {
 function saveLocal(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {}
+  } catch (e) {
+    // almacenamiento no disponible; la app sigue funcionando en memoria
+  }
 }
 
 function usePersistentNumber(key, initial) {
@@ -115,13 +119,16 @@ function noteColorHex(key, dark) {
 
 // ---------- Datos para minijuegos ----------
 const TILE_COLORS = ["sage", "coral", "mist", "amber"];
+
 const EMOJI_SET = ["🍀", "🌙", "⭐", "🔥", "🌊", "🍁", "🐚", "🎈", "🌻", "🍄"];
+
 const WORD_BANK = [
   "CALMA", "ENFOQUE", "MEMORIA", "RUTINA", "DESCANSO", "ORDEN", "CLARIDAD", "AVANCE",
   "LOGRO", "RITMO", "PROGRESO", "PACIENCIA", "CONSTANCIA", "EQUILIBRIO", "ENERGIA",
   "SILENCIO", "BIENESTAR", "GRATITUD", "PRESENCIA", "ENTUSIASMO", "CREATIVIDAD",
   "DISCIPLINA", "MOTIVACION", "SERENIDAD",
 ];
+
 const LYNX_BASES = ["#5C8374", "#E8825F", "#D9A441", "#8C8FB8", "#B65C5C", "#5C86B6"];
 
 function shiftLightness(hex, amt) {
@@ -133,7 +140,7 @@ function shiftLightness(hex, amt) {
 }
 
 // ===================================================================
-// MINIJUEGOS 
+// MINIJUEGOS — cada uno es un componente independiente, autocontenido
 // ===================================================================
 
 function SequenceGame() {
@@ -248,7 +255,8 @@ function FocusGame() {
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
-  }, [status, oddIndex, score, best, setBest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, oddIndex]);
 
   const handleTap = (idx) => {
     if (status !== "playing") return;
@@ -376,7 +384,8 @@ function PairsGame() {
       setLevel((l) => Math.min(l + 1, 2));
       setStatus("ended");
     }
-  }, [cards, status, moves, setBestMoves]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards]);
 
   const handleTap = (idx) => {
     if (busy || cards[idx].matched || flipped.includes(idx) || flipped.length === 2) return;
@@ -611,7 +620,8 @@ function LynxGame() {
       });
     }, 130);
     return () => clearInterval(intervalRef.current);
-  }, [status, oddIndex, score, best, setBest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, oddIndex]);
 
   const handleTap = (idx) => {
     if (status !== "playing") return;
@@ -727,7 +737,8 @@ function ClassifierGame() {
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
-  }, [status, num, score, best, setBest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, num]);
 
   const answer = (choice) => {
     if (status !== "playing") return;
@@ -942,7 +953,8 @@ function SprintMathGame() {
       });
     }, 120);
     return () => clearInterval(intervalRef.current);
-  }, [status, a, b, streak, best, setBest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, a, b]);
 
   const handleTap = (idx) => {
     if (status !== "playing") return;
@@ -1157,7 +1169,8 @@ function SearchGame() {
       });
     }, 130);
     return () => clearInterval(intervalRef.current);
-  }, [status, roundId, streak, best, setBest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, roundId]);
 
   const handleAnswer = (count) => {
     if (status !== "playing") return;
@@ -1212,22 +1225,26 @@ const GAMES = [
 ];
 
 function AudioNoteItem({ nota, onDelete }) {
+  // Compatibilidad con notas viejas guardadas como Blob (versión anterior con
+  // MediaRecorder del navegador) y con notas nuevas guardadas como base64
+  // (plugin nativo capacitor-voice-recorder, mucho más confiable en iOS).
   const [url, setUrl] = useState(null);
+  const [playbackError, setPlaybackError] = useState(false);
 
   useEffect(() => {
-    // Manejo robusto: Usa base64 si está presente, sino intenta con Blob (para compatibilidad de las notas antiguas)
+    setPlaybackError(false);
     if (nota.audioBase64) {
-      setUrl(`data:${nota.mimeType || 'audio/aac'};base64,${nota.audioBase64}`);
-    } else if (nota.audioBlob) {
-      try {
-        const objectUrl = URL.createObjectURL(nota.audioBlob);
-        setUrl(objectUrl);
-        return () => URL.revokeObjectURL(objectUrl);
-      } catch (e) {
-        console.error("Blob no es válido");
-      }
+      const mime = nota.mimeType || "audio/aac";
+      setUrl(`data:${mime};base64,${nota.audioBase64}`);
+      return;
     }
-  }, [nota]);
+    if (nota.audioBlob) {
+      const objectUrl = URL.createObjectURL(nota.audioBlob);
+      setUrl(objectUrl);
+      return () => URL.revokeObjectURL(objectUrl);
+    }
+    setUrl(null);
+  }, [nota.audioBase64, nota.audioBlob, nota.mimeType]);
 
   return (
     <div className="thought-item audio-note-item">
@@ -1235,7 +1252,12 @@ function AudioNoteItem({ nota, onDelete }) {
         <span>🎙️ {nota.texto || "Nota de voz"}</span>
         <button onClick={() => onDelete(nota.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
       </div>
-      {url ? <audio controls src={url} className="audio-player" /> : <p className="mic-note" style={{margin:0}}>Error de audio</p>}
+      {url && !playbackError && (
+        <audio controls src={url} className="audio-player" onError={() => setPlaybackError(true)} />
+      )}
+      {(playbackError || !url) && (
+        <p className="audio-error"><AlertTriangle size={13} /> Este audio no se pudo cargar. Puede ser una nota vieja grabada antes de la actualización — bórrala y grábala de nuevo.</p>
+      )}
     </div>
   );
 }
@@ -1277,6 +1299,20 @@ function useTodayISO() {
     return () => clearInterval(interval);
   }, []);
   return today;
+}
+
+function timeAgo(ts) {
+  if (!ts) return "";
+  const diffMs = Date.now() - ts;
+  const min = Math.floor(diffMs / 60000);
+  if (min < 1) return "Editado ahora mismo";
+  if (min < 60) return `Editado hace ${min} min`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `Editado hace ${hr} h`;
+  const d = Math.floor(hr / 24);
+  if (d < 7) return `Editado hace ${d} día${d === 1 ? "" : "s"}`;
+  const dateObj = new Date(ts);
+  return `Editado el ${String(dateObj.getDate()).padStart(2, "0")}/${String(dateObj.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function daysBetween(a, b) {
@@ -1830,7 +1866,7 @@ function FinanzasTab({ onBack }) {
 }
 
 // ===================================================================
-// Notificaciones locales
+// Notificaciones locales (requiere @capacitor/local-notifications)
 // ===================================================================
 async function scheduleAllNotifications() {
   try {
@@ -1905,11 +1941,13 @@ async function scheduleAllNotifications() {
     if (notifications.length > 0) {
       await LocalNotifications.schedule({ notifications });
     }
-  } catch (e) {}
+  } catch (e) {
+    // El plugin de notificaciones no está disponible en este entorno (ej. navegador de escritorio)
+  }
 }
 
 // ===================================================================
-// APP PRINCIPAL
+// APP
 // ===================================================================
 
 export default function App() {
@@ -1946,19 +1984,27 @@ export default function App() {
   // --- Captura rápida ---
   const [thoughts, setThoughts] = useState(() => loadLocal("unpaso_thoughts", []));
   const [draft, setDraft] = useState("");
+  // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
+  // OJO: esto es aparte de si se puede grabar audio — el audio se graba igual
+  // aunque esto sea false, nada más no se transcribe en vivo.
+  const [micSupported, setMicSupported] = useState(true);
+  const transcriptRef = useRef("");
 
-  // --- Notas de voz (Nativo: Audio + Transcripción simultánea) ---
+  // --- Notas de voz: graba audio real (plugin nativo) + transcribe al mismo tiempo ---
   const AUDIO_NOTES_KEY = "unpaso_audio_notes";
   const [audioNotes, setAudioNotes] = useState([]);
   const [isRecording, setIsRecording] = useState(false);
-  const transcriptRef = useRef("");
-  const speechListenerRef = useRef(null);
 
   useEffect(() => {
-    // Inicializar Capacitor Voice y Speech Plugins
-    VoiceRecorder.requestAudioRecordingPermission().catch(()=>{});
-    SpeechRecognition.requestPermissions().catch(()=>{});
+    SpeechRecognition.available()
+      .then(({ available }) => setMicSupported(!!available))
+      .catch(() => setMicSupported(false));
 
+    // Por si la app se desmonta a media grabación, no dejamos listeners colgados.
+    return () => { SpeechRecognition.removeAllListeners().catch(() => {}); };
+  }, []);
+
+  useEffect(() => {
     localforage.getItem(AUDIO_NOTES_KEY).then((saved) => {
       if (saved) setAudioNotes(saved);
     }).catch(() => {});
@@ -1983,70 +2029,64 @@ export default function App() {
 
   const toggleGrabarYTranscribir = async () => {
     if (isRecording) {
-      // Detener audio nativo
-      const audioResult = await VoiceRecorder.stopRecording();
-      let finalTranscript = transcriptRef.current;
-      
-      // Detener transcripción nativa
-      try {
-         await SpeechRecognition.stop();
-         if (speechListenerRef.current) speechListenerRef.current.remove();
-      } catch(e){}
-
-      const nuevaNota = { 
-        id: Date.now(), 
-        audioBase64: audioResult.value.recordDataBase64, 
-        mimeType: audioResult.value.mimeType,
-        texto: finalTranscript.trim() || "Nota de voz" 
-      };
-
-      setAudioNotes((prev) => {
-        const updated = [nuevaNota, ...prev];
-        localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
-        return updated;
-      });
-
       setIsRecording(false);
+      // Se detiene primero la transcripción (mejor esfuerzo, puede fallar sin
+      // problema) y luego se guarda el audio (esto sí debe funcionar siempre).
+      try { await SpeechRecognition.stop(); } catch (e) {}
+      try {
+        const result = await VoiceRecorder.stopRecording();
+        const { recordDataBase64, mimeType } = result?.value || {};
+        if (recordDataBase64) {
+          const nuevaNota = {
+            id: Date.now(),
+            audioBase64: recordDataBase64,
+            mimeType: mimeType || "audio/aac",
+            texto: transcriptRef.current.trim(),
+          };
+          setAudioNotes((prev) => {
+            const updated = [nuevaNota, ...prev];
+            localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
+            return updated;
+          });
+        } else {
+          alert("La grabación quedó vacía. Intenta grabar de nuevo.");
+        }
+      } catch (error) {
+        alert("No se pudo guardar el audio. Intenta grabar de nuevo.");
+      }
       return;
     }
 
-    // Iniciar Grabación
     try {
-      const recPerm = await VoiceRecorder.hasAudioRecordingPermission();
-      if (!recPerm.value) await VoiceRecorder.requestAudioRecordingPermission();
-
-      const speechPerm = await SpeechRecognition.checkPermissions();
-      if (speechPerm.speechRecognition !== 'granted') await SpeechRecognition.requestPermissions();
-
-      transcriptRef.current = "";
-      
-      // Listener nativo para resultados parciales (Capacitor)
-      if (speechListenerRef.current) speechListenerRef.current.remove();
-      speechListenerRef.current = await SpeechRecognition.addListener('partialResults', (data) => {
-        if (data.matches && data.matches.length > 0) {
-          transcriptRef.current = data.matches.join(' ');
-        }
-      });
-
-      // Iniciamos el audio nativo primero
-      await VoiceRecorder.startRecording();
-
-      // Iniciamos la transcripción nativa. Envuelvo en try/catch para que no bloquee el audio
-      // si iOS decide restringir el mic doble.
-      try {
-        await SpeechRecognition.start({
-          language: "es-MX",
-          maxResults: 1,
-          partialResults: true,
-          popup: false,
-        });
-      } catch (speechError) {
-        console.warn("Speech engine fallback", speechError);
+      const perm = await VoiceRecorder.requestAudioRecordingPermission();
+      if (!perm?.value) {
+        alert("No se pudo acceder al micrófono. Revisa los permisos en Ajustes.");
+        return;
       }
 
+      transcriptRef.current = "";
+      await VoiceRecorder.startRecording();
       setIsRecording(true);
+
+      // La transcripción en vivo va en su propio try/catch: si el dispositivo
+      // no la soporta o falla a media grabación, el audio de arriba se sigue
+      // grabando normal — nunca se pierde la nota completa por esto.
+      if (micSupported) {
+        try {
+          await SpeechRecognition.requestPermissions();
+          await SpeechRecognition.removeAllListeners();
+          await SpeechRecognition.addListener("partialResults", (data) => {
+            const match = data?.matches?.[0];
+            if (match) transcriptRef.current = match;
+          });
+          await SpeechRecognition.start({ language: "es-MX", partialResults: true, popup: false });
+        } catch (e) {
+          // Sin transcripción en vivo esta vez — el audio se sigue grabando igual.
+        }
+      }
     } catch (error) {
-      alert("No se pudo acceder al micrófono o no hay permisos concedidos en Ajustes.");
+      setIsRecording(false);
+      alert("No se pudo acceder al micrófono. Revisa los permisos en Ajustes.");
     }
   };
 
@@ -2059,9 +2099,15 @@ export default function App() {
   const [noteDraftBody, setNoteDraftBody] = useState("");
   const [noteDraftColor, setNoteDraftColor] = useState("none");
   const [noteDraftLabel, setNoteDraftLabel] = useState("");
+  const [noteDraftType, setNoteDraftType] = useState("texto"); // "texto" | "checklist"
+  const [noteDraftItems, setNoteDraftItems] = useState([]);
   const [noteFilter, setNoteFilter] = useState("todas");
   const [noteSearch, setNoteSearch] = useState("");
+  const [noteViewMode, setNoteViewMode] = useState("grid"); // "grid" | "lista"
   const [noteListening, setNoteListening] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const pendingDeleteTimeoutRef = useRef(null);
+  const noteDictationBaseRef = useRef("");
 
   const openNewNote = () => {
     setEditingNoteId(null);
@@ -2069,6 +2115,8 @@ export default function App() {
     setNoteDraftBody("");
     setNoteDraftColor("none");
     setNoteDraftLabel("");
+    setNoteDraftType("texto");
+    setNoteDraftItems([]);
     setNoteEditorOpen(true);
   };
 
@@ -2078,62 +2126,93 @@ export default function App() {
     setNoteDraftBody(note.body);
     setNoteDraftColor(note.color);
     setNoteDraftLabel(note.label);
+    setNoteDraftType(note.type || "texto");
+    setNoteDraftItems(note.items || []);
     setNoteEditorOpen(true);
   };
 
   const closeNoteEditor = () => {
+    if (noteListening) {
+      setNoteListening(false);
+      SpeechRecognition.stop().catch(() => {});
+    }
     setNoteEditorOpen(false);
     setEditingNoteId(null);
   };
 
   const saveNote = () => {
-    if (!noteDraftTitle.trim() && !noteDraftBody.trim()) { closeNoteEditor(); return; }
+    const cleanItems = noteDraftItems.map((it) => ({ ...it, text: it.text.trim() })).filter((it) => it.text);
+    const isEmpty = !noteDraftTitle.trim() && (noteDraftType === "checklist" ? cleanItems.length === 0 : !noteDraftBody.trim());
+    if (isEmpty) { closeNoteEditor(); return; }
     if (editingNoteId) {
       setNotes((ns) => ns.map((n) => (n.id === editingNoteId
-        ? { ...n, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor, label: noteDraftLabel.trim() }
+        ? {
+          ...n, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor, label: noteDraftLabel.trim(),
+          type: noteDraftType, items: cleanItems, updatedAt: Date.now(),
+        }
         : n)));
     } else {
       setNotes((ns) => [{
         id: Date.now(), title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor,
-        label: noteDraftLabel.trim(), pinned: false, archived: false, createdAt: Date.now(),
+        label: noteDraftLabel.trim(), pinned: false, archived: false, type: noteDraftType, items: cleanItems,
+        createdAt: Date.now(), updatedAt: Date.now(),
       }, ...ns]);
     }
     closeNoteEditor();
   };
 
+  // Borrado con "deshacer": la nota se oculta de inmediato, pero solo se
+  // elimina de verdad 5 segundos después (o nunca, si se presiona Deshacer).
   const deleteNote = (id) => {
-    setNotes((ns) => ns.filter((n) => n.id !== id));
     if (editingNoteId === id) closeNoteEditor();
+    setPendingDeleteId(id);
+    clearTimeout(pendingDeleteTimeoutRef.current);
+    pendingDeleteTimeoutRef.current = setTimeout(() => {
+      setNotes((ns) => ns.filter((n) => n.id !== id));
+      setPendingDeleteId(null);
+    }, 5000);
+  };
+
+  const undoDeleteNote = () => {
+    clearTimeout(pendingDeleteTimeoutRef.current);
+    setPendingDeleteId(null);
   };
 
   const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
   const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)));
 
+  // Marcar/desmarcar un ítem de checklist directo desde la tarjeta, sin abrir el editor.
+  const toggleNoteItemDone = (noteId, itemId) => {
+    setNotes((ns) => ns.map((n) => (n.id === noteId
+      ? { ...n, items: (n.items || []).map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
+      : n)));
+  };
+
+  const addDraftItem = () => setNoteDraftItems((its) => [...its, { id: Date.now() + Math.random(), text: "", done: false }]);
+  const updateDraftItem = (id, text) => setNoteDraftItems((its) => its.map((it) => (it.id === id ? { ...it, text } : it)));
+  const toggleDraftItemDone = (id) => setNoteDraftItems((its) => its.map((it) => (it.id === id ? { ...it, done: !it.done } : it)));
+  const removeDraftItem = (id) => setNoteDraftItems((its) => its.filter((it) => it.id !== id));
+
   const toggleNoteDictation = async () => {
+    if (!micSupported) return;
     if (noteListening) {
       setNoteListening(false);
+      try { await SpeechRecognition.stop(); } catch (e) {}
       return;
     }
     try {
-      setNoteListening(true);
-      const hasPerm = await SpeechRecognition.checkPermissions();
-      if (hasPerm.speechRecognition !== 'granted') await SpeechRecognition.requestPermissions();
-
-      const result = await SpeechRecognition.start({
-        language: "es-MX",
-        maxResults: 1,
-        prompt: "Habla ahora...",
-        partialResults: false,
-        popup: false,
+      noteDictationBaseRef.current = noteDraftBody ? noteDraftBody + " " : "";
+      await SpeechRecognition.requestPermissions();
+      await SpeechRecognition.removeAllListeners();
+      await SpeechRecognition.addListener("partialResults", (data) => {
+        const match = data?.matches?.[0];
+        if (match) setNoteDraftBody(noteDictationBaseRef.current + match);
       });
-
-      if (result && result.matches && result.matches.length > 0) {
-         setNoteDraftBody((d) => (d ? d + " " + result.matches[0] : result.matches[0]));
-      }
+      setNoteListening(true);
+      await SpeechRecognition.start({ language: "es-MX", partialResults: true, popup: false });
     } catch (e) {
-      console.warn("Dictado cancelado o falló", e);
-    } finally {
       setNoteListening(false);
+      alert("No se pudo iniciar el dictado. Revisa los permisos del micrófono en Ajustes.");
     }
   };
 
@@ -2143,14 +2222,61 @@ export default function App() {
   ]));
 
   const visibleNotes = notes
+    .filter((n) => n.id !== pendingDeleteId)
     .filter((n) => {
-      const matchesSearch = !noteSearch || (n.title || "").toLowerCase().includes(noteSearch.toLowerCase()) || (n.body || "").toLowerCase().includes(noteSearch.toLowerCase());
-      if (!matchesSearch) return false;
       if (noteFilter === "archivadas") return n.archived;
       if (noteFilter === "todas") return !n.archived;
       return !n.archived && n.label === noteFilter;
     })
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt - a.createdAt);
+    .filter((n) => {
+      const q = noteSearch.trim().toLowerCase();
+      if (!q) return true;
+      const haystacks = [n.title, n.body, n.label, ...(n.items || []).map((it) => it.text)];
+      return haystacks.some((s) => s && s.toLowerCase().includes(q));
+    })
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+
+  const pinnedNotes = visibleNotes.filter((n) => n.pinned);
+  const otherNotes = visibleNotes.filter((n) => !n.pinned);
+
+  const renderNoteCard = (n) => (
+    <div
+      key={n.id}
+      className="note-card"
+      style={{ background: noteColorHex(n.color, dark) || "var(--surface)" }}
+      onClick={() => openEditNote(n)}
+    >
+      {n.title && <div className="note-title">{n.title}</div>}
+      {n.type === "checklist" ? (
+        <div className="note-checklist-preview">
+          {(n.items || []).slice(0, 6).map((it) => (
+            <label key={it.id} className="check-item" onClick={(e) => e.stopPropagation()}>
+              <input type="checkbox" checked={it.done} onChange={() => toggleNoteItemDone(n.id, it.id)} />
+              <span className={it.done ? "done" : ""}>{it.text}</span>
+            </label>
+          ))}
+          {(n.items || []).length > 6 && <span className="check-more">+{n.items.length - 6} más</span>}
+        </div>
+      ) : (
+        n.body && <div className="note-body">{n.body}</div>
+      )}
+      <div className="note-meta-row">
+        {n.label && <span className="note-label">{n.label}</span>}
+        <span className="note-time">{timeAgo(n.updatedAt || n.createdAt)}</span>
+      </div>
+      <div className="note-actions">
+        <button onClick={(e) => { e.stopPropagation(); togglePin(n.id); }} aria-label="Fijar">
+          <Pin size={14} fill={n.pinned ? "currentColor" : "none"} />
+        </button>
+        <button onClick={(e) => { e.stopPropagation(); toggleArchive(n.id); }} aria-label={n.archived ? "Desarchivar" : "Archivar"}>
+          <Archive size={14} />
+        </button>
+        <button onClick={(e) => { e.stopPropagation(); deleteNote(n.id); }} aria-label="Eliminar">
+          <Trash2 size={14} />
+        </button>
+      </div>
+    </div>
+  );
 
   // --- Enfoque (body doubling) ---
   const [duration, setDuration] = useState(25);
@@ -2458,7 +2584,7 @@ export default function App() {
         .search-grid { display: grid; grid-template-columns: repeat(4, 42px); grid-template-rows: repeat(4, 42px); gap: 6px; }
         .search-cell { display: flex; align-items: center; justify-content: center; font-size: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 
-        /* Notas y Masonry (Estilo Keep) */
+        /* Notas */
         .subtab-row { display: flex; gap: 8px; margin-bottom: 16px; }
         .subtab-btn {
           flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
@@ -2478,27 +2604,10 @@ export default function App() {
         .filter-chip.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
         .notes-list { display: flex; flex-direction: column; gap: 10px; }
-        
-        .notes-masonry {
-          column-count: 2;
-          column-gap: 12px;
-          margin-top: 10px;
-        }
-        .note-card { 
-          break-inside: avoid;
-          margin-bottom: 12px;
-          border: 1px solid var(--line); 
-          border-radius: 16px; 
-          padding: 14px; 
-          cursor: pointer; 
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-        }
-        
+        .note-card { border: 1px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; }
         .note-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 4px; }
         .note-body { font-size: 13px; color: var(--ink); opacity: 0.85; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-        .note-label { display: inline-block; margin-top: 8px; font-size: 11px; background: rgba(0,0,0,0.08); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; align-self: flex-start;}
+        .note-label { display: inline-block; margin-top: 8px; font-size: 11px; background: rgba(0,0,0,0.08); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; }
         .note-actions { display: flex; gap: 10px; margin-top: 10px; justify-content: flex-end; }
         .note-actions button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 2px; }
 
@@ -2507,13 +2616,6 @@ export default function App() {
         .note-body-row { display: flex; gap: 8px; align-items: flex-start; }
         .note-body-input { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; resize: vertical; }
         .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; }
-
-        .search-wrap { position: relative; margin-bottom: 14px; }
-        .search-input { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px 10px 36px; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); outline: none; }
-        .search-icon { position: absolute; left: 12px; top: 10px; color: var(--ink-soft); pointer-events: none; }
-        
-        .fab { position: absolute; bottom: 80px; right: 20px; width: 56px; height: 56px; border-radius: 20px; background: var(--sage); color: #F7F4EC; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border: none; cursor: pointer; z-index: 10; transition: transform 0.2s; }
-        .fab:active { transform: scale(0.9); }
 
         .swatch-row { display: flex; gap: 8px; }
         .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
@@ -2751,15 +2853,12 @@ export default function App() {
                 <>
                   <p className="mic-note">Esto es lo mismo que guardas desde la pestaña Captura.</p>
                   <div className="thought-list">
-                    {thoughts.length === 0 && audioNotes.length === 0 && <p className="empty-state">Todavía no has capturado ninguna idea.</p>}
+                    {thoughts.length === 0 && <p className="empty-state">Todavía no has capturado ninguna idea.</p>}
                     {thoughts.map((t) => (
                       <div className="thought-item" key={t.id}>
                         <span>{t.text}</span>
                         <button onClick={() => removeThought(t.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
                       </div>
-                    ))}
-                    {audioNotes.map((n) => (
-                      <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
                     ))}
                   </div>
                 </>
@@ -2768,15 +2867,33 @@ export default function App() {
               {notesSubTab === "misNotas" && (
                 !noteEditorOpen ? (
                   <>
-                    <div className="search-wrap">
-                      <Search className="search-icon" size={16} />
-                      <input
-                        className="search-input"
-                        placeholder="Buscar en tus notas..."
-                        value={noteSearch}
-                        onChange={(e) => setNoteSearch(e.target.value)}
-                      />
+                    <button className="new-note-btn" onClick={openNewNote}><Plus size={16} /> Nueva nota</button>
+
+                    <div className="notes-toolbar">
+                      <div className="search-box">
+                        <Search size={15} />
+                        <input
+                          className="search-input"
+                          placeholder="Buscar en tus notas…"
+                          value={noteSearch}
+                          onChange={(e) => setNoteSearch(e.target.value)}
+                        />
+                      </div>
+                      <button
+                        className="view-toggle-btn"
+                        onClick={() => setNoteViewMode((v) => (v === "grid" ? "lista" : "grid"))}
+                        aria-label={noteViewMode === "grid" ? "Ver en lista" : "Ver en cuadrícula"}
+                      >
+                        {noteViewMode === "grid" ? <List size={17} /> : <LayoutGrid size={17} />}
+                      </button>
                     </div>
+
+                    {pendingDeleteId && (
+                      <div className="snackbar">
+                        <span>Nota eliminada</span>
+                        <button onClick={undoDeleteNote}><Undo2 size={14} /> Deshacer</button>
+                      </div>
+                    )}
 
                     <div className="filter-row">
                       <button className={`filter-chip ${noteFilter === "todas" ? "active" : ""}`} onClick={() => setNoteFilter("todas")}>Todas</button>
@@ -2786,58 +2903,76 @@ export default function App() {
                       ))}
                     </div>
 
-                    {visibleNotes.length === 0 && <p className="empty-state">No se encontraron notas.</p>}
+                    {visibleNotes.length === 0 && <p className="empty-state">No hay notas aquí todavía.</p>}
 
-                    <div className="notes-masonry">
-                      {visibleNotes.map((n) => (
-                        <div
-                          key={n.id}
-                          className="note-card"
-                          style={{ background: noteColorHex(n.color, dark) || "var(--surface)" }}
-                          onClick={() => openEditNote(n)}
-                        >
-                          {n.title && <div className="note-title">{n.title}</div>}
-                          {n.body && <div className="note-body">{n.body}</div>}
-                          {n.label && <span className="note-label">{n.label}</span>}
-                          <div className="note-actions">
-                            <button onClick={(e) => { e.stopPropagation(); togglePin(n.id); }} aria-label="Fijar">
-                              <Pin size={14} fill={n.pinned ? "currentColor" : "none"} />
-                            </button>
-                            <button onClick={(e) => { e.stopPropagation(); toggleArchive(n.id); }} aria-label={n.archived ? "Desarchivar" : "Archivar"}>
-                              <Archive size={14} />
-                            </button>
-                            <button onClick={(e) => { e.stopPropagation(); deleteNote(n.id); }} aria-label="Eliminar">
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
+                    {pinnedNotes.length > 0 && (
+                      <>
+                        <p className="notes-section-label"><Pin size={12} /> Fijadas</p>
+                        <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
+                          {pinnedNotes.map(renderNoteCard)}
                         </div>
-                      ))}
-                    </div>
+                      </>
+                    )}
 
-                    <button className="fab" onClick={openNewNote}>
-                      <Plus size={24} />
-                    </button>
+                    {otherNotes.length > 0 && (
+                      <>
+                        {pinnedNotes.length > 0 && <p className="notes-section-label">Otras</p>}
+                        <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
+                          {otherNotes.map(renderNoteCard)}
+                        </div>
+                      </>
+                    )}
                   </>
                 ) : (
                   <div className="note-editor">
+                    <div className="type-toggle-row">
+                      <button className={`type-toggle-btn ${noteDraftType === "texto" ? "active" : ""}`} onClick={() => setNoteDraftType("texto")}>
+                        <Type size={14} /> Texto
+                      </button>
+                      <button className={`type-toggle-btn ${noteDraftType === "checklist" ? "active" : ""}`} onClick={() => setNoteDraftType("checklist")}>
+                        <ListChecks size={14} /> Lista
+                      </button>
+                    </div>
+
                     <input
                       className="note-title-input"
                       placeholder="Título (opcional)"
                       value={noteDraftTitle}
                       onChange={(e) => setNoteDraftTitle(e.target.value)}
                     />
-                    <div className="note-body-row">
-                      <textarea
-                        className="note-body-input"
-                        placeholder="Escribe tu nota…"
-                        value={noteDraftBody}
-                        onChange={(e) => setNoteDraftBody(e.target.value)}
-                        rows={4}
-                      />
-                      <button className={`icon-btn mic ${noteListening ? "listening" : ""}`} onClick={toggleNoteDictation} aria-label="Dictar">
-                        <Mic size={16} />
-                      </button>
-                    </div>
+
+                    {noteDraftType === "texto" ? (
+                      <div className="note-body-row">
+                        <textarea
+                          className="note-body-input"
+                          placeholder="Escribe tu nota…"
+                          value={noteDraftBody}
+                          onChange={(e) => setNoteDraftBody(e.target.value)}
+                          rows={4}
+                        />
+                        {micSupported && (
+                          <button className={`icon-btn mic ${noteListening ? "listening" : ""}`} onClick={toggleNoteDictation} aria-label="Dictar">
+                            <Mic size={16} />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="checklist-editor">
+                        {noteDraftItems.map((it) => (
+                          <div className="checklist-editor-row" key={it.id}>
+                            <input type="checkbox" checked={it.done} onChange={() => toggleDraftItemDone(it.id)} />
+                            <input
+                              className="checklist-item-input"
+                              placeholder="Elemento de la lista…"
+                              value={it.text}
+                              onChange={(e) => updateDraftItem(it.id, e.target.value)}
+                            />
+                            <button onClick={() => removeDraftItem(it.id)} aria-label="Quitar elemento"><Trash2 size={14} /></button>
+                          </div>
+                        ))}
+                        <button className="add-item-btn" onClick={addDraftItem}><Plus size={14} /> Agregar elemento</button>
+                      </div>
+                    )}
 
                     <div className="swatch-row">
                       {NOTE_COLOR_OPTIONS.map((c) => (
@@ -2846,6 +2981,7 @@ export default function App() {
                           className={`swatch ${noteDraftColor === c ? "selected" : ""}`}
                           style={{ background: noteColorHex(c, dark) || "var(--paper)" }}
                           onClick={() => setNoteDraftColor(c)}
+                          aria-label={c}
                         />
                       ))}
                     </div>
@@ -2909,8 +3045,10 @@ export default function App() {
                 </button>
                 <button className="icon-btn send" onClick={saveThought} aria-label="Guardar"><Send size={16} /></button>
               </div>
+              {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
+              {micSupported && <div style={{ marginBottom: 20 }} />}
 
-              <div className="thought-list" style={{ marginTop: 20 }}>
+              <div className="thought-list">
                 {thoughts.length === 0 && audioNotes.length === 0 && (
                   <p className="empty-state">Aquí van a aparecer las ideas que captures.<br />Ninguna se pierde, ninguna se organiza sola — solo se guarda.</p>
                 )}
@@ -2994,7 +3132,6 @@ export default function App() {
         <div className="navbar">
           <button className={`nav-btn ${tab === "inicio" ? "active" : ""}`} onClick={() => setTab("inicio")}><Home size={19} />Inicio</button>
           <button className={`nav-btn ${tab === "captura" ? "active" : ""}`} onClick={() => setTab("captura")}><Mic size={19} />Captura</button>
-          <button className={`nav-btn ${tab === "notas" ? "active" : ""}`} onClick={() => setTab("notas")}><StickyNote size={19} />Notas</button>
           <button className={`nav-btn ${tab === "enfoque" ? "active" : ""}`} onClick={() => setTab("enfoque")}><TimerIcon size={19} />Enfoque</button>
           <button className={`nav-btn ${tab === "progreso" ? "active" : ""}`} onClick={() => setTab("progreso")}><Sparkles size={19} />Progreso</button>
         </div>
