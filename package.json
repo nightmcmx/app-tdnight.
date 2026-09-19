@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "capacitor-voice-recorder": "^7.0.6",
     "@capacitor-community/speech-recognition": "^7.0.1",
     "@capacitor/core": "^8.5.2",
     "@capacitor/ios": "^8.5.2",
