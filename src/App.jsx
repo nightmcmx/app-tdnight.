@@ -2603,13 +2603,47 @@ export default function App() {
         .filter-chip { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--ink-soft); cursor: pointer; }
         .filter-chip.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
-        .notes-list { display: flex; flex-direction: column; gap: 10px; }
+        .notes-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+        .notes-list.grid-view { display: block; column-count: 2; column-gap: 10px; }
+        .notes-list.grid-view .note-card { break-inside: avoid; margin-bottom: 10px; }
         .note-card { border: 1px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; }
         .note-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 4px; }
         .note-body { font-size: 13px; color: var(--ink); opacity: 0.85; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-        .note-label { display: inline-block; margin-top: 8px; font-size: 11px; background: rgba(0,0,0,0.08); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; }
+        .note-label { display: inline-block; font-size: 11px; background: rgba(0,0,0,0.08); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; }
+        .note-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+        .note-time { font-size: 10.5px; color: var(--ink-soft); opacity: 0.75; white-space: nowrap; }
         .note-actions { display: flex; gap: 10px; margin-top: 10px; justify-content: flex-end; }
         .note-actions button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 2px; }
+
+        .notes-section-label { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-soft); margin: 4px 0 8px; }
+
+        .notes-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+        .search-box { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; color: var(--ink-soft); }
+        .search-input { flex: 1; border: none; outline: none; background: transparent; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); }
+        .search-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
+        .view-toggle-btn { flex-shrink: 0; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+        .snackbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
+        .snackbar button { display: flex; align-items: center; gap: 5px; background: none; border: none; color: var(--sage); font-weight: 700; font-size: 13px; cursor: pointer; }
+
+        .note-checklist-preview { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+        .check-item { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; color: var(--ink); cursor: pointer; }
+        .check-item input[type="checkbox"] { margin-top: 2px; accent-color: var(--sage-dark); flex-shrink: 0; }
+        .check-item span.done { text-decoration: line-through; opacity: 0.55; }
+        .check-more { font-size: 11.5px; color: var(--ink-soft); padding-left: 22px; }
+
+        .type-toggle-row { display: flex; gap: 8px; }
+        .type-toggle-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+        .type-toggle-btn.active { background: var(--sage-dark); border-color: var(--sage-dark); color: #F7F4EC; }
+
+        .checklist-editor { display: flex; flex-direction: column; gap: 8px; }
+        .checklist-editor-row { display: flex; align-items: center; gap: 8px; }
+        .checklist-editor-row input[type="checkbox"] { accent-color: var(--sage-dark); flex-shrink: 0; }
+        .checklist-item-input { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 10px; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); outline: none; }
+        .checklist-editor-row button { background: none; border: none; color: var(--ink-soft); cursor: pointer; flex-shrink: 0; }
+        .add-item-btn { display: flex; align-items: center; gap: 6px; background: none; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 13px; color: var(--ink-soft); cursor: pointer; align-self: flex-start; }
+
+        .audio-error { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--coral); margin-top: 6px; }
 
         .note-editor { display: flex; flex-direction: column; gap: 10px; }
         .note-title-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 600; color: var(--ink); outline: none; }
