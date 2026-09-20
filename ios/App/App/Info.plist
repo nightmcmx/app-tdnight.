@@ -72,5 +72,24 @@
 		<string>Un Paso necesita el micrófono para grabar tus notas de voz.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 		<string>Un Paso usa reconocimiento de voz para transcribir tus notas.</string>
+   <key>UIApplicationShortcutItems</key>
+   <array>
+       <dict>
+           <key>UIApplicationShortcutItemType</key>
+           <string>com.tdnight.captura</string>
+           <key>UIApplicationShortcutItemTitle</key>
+           <string>Captura rápida</string>
+           <key>UIApplicationShortcutItemIconType</key>
+           <string>UIApplicationShortcutIconTypeCompose</string>
+       </dict>
+       <dict>
+           <key>UIApplicationShortcutItemType</key>
+           <string>com.tdnight.notas</string>
+           <key>UIApplicationShortcutItemTitle</key>
+           <string>Mis notas</string>
+           <key>UIApplicationShortcutItemIconType</key>
+           <string>UIApplicationShortcutIconTypeBookmark</string>
+       </dict>
+   </array>
 </dict>
 </plist>
