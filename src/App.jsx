@@ -12,7 +12,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-18.1";
+const APP_VERSION = "2026-09-19.1";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1703,6 +1703,89 @@ function SuenoPanel() {
   );
 }
 
+const MOODS = [
+  { value: 1, emoji: "😞", label: "Muy mal" },
+  { value: 2, emoji: "😕", label: "Mal" },
+  { value: 3, emoji: "😐", label: "Normal" },
+  { value: 4, emoji: "🙂", label: "Bien" },
+  { value: 5, emoji: "😄", label: "Muy bien" },
+];
+
+function EstadoAnimoPanel() {
+  const [entries, setEntries] = useState(() => loadLocal("unpaso_mood_log", []));
+  useEffect(() => { saveLocal("unpaso_mood_log", entries); }, [entries]);
+  const [draftNote, setDraftNote] = useState("");
+
+  // Registrar es de un solo toque: tocar un emoji guarda de inmediato
+  // (con la nota que hayas escrito, si escribiste algo).
+  const logMood = (value) => {
+    setEntries((e) => [{ id: Date.now(), value, note: draftNote.trim(), dateISO: todayISO(), ts: Date.now() }, ...e]);
+    setDraftNote("");
+  };
+  const removeEntry = (id) => setEntries((e) => e.filter((x) => x.id !== id));
+
+  const todayEntries = entries.filter((e) => e.dateISO === todayISO());
+  const lastToday = todayEntries[0];
+  const lastTodayMood = lastToday && MOODS.find((m) => m.value === lastToday.value);
+
+  const last7 = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    const iso = localISO(d);
+    const dayEntries = entries.filter((e) => e.dateISO === iso);
+    return { iso, weekday: d.toLocaleDateString("es-MX", { weekday: "short" }), mood: dayEntries[0]?.value || null };
+  });
+
+  return (
+    <>
+      <div className="note-editor" style={{ marginBottom: 16 }}>
+        <p className="focus-caption" style={{ margin: 0 }}>
+          {lastTodayMood ? `Hoy registraste ${lastTodayMood.emoji} ${lastTodayMood.label.toLowerCase()} — puedes registrar de nuevo si cambió` : "¿Cómo te sientes ahora?"}
+        </p>
+        <div className="mood-scale">
+          {MOODS.map((m) => (
+            <button key={m.value} className="mood-btn" onClick={() => logMood(m.value)} aria-label={m.label}>
+              <span className="mood-emoji">{m.emoji}</span>
+              <span className="mood-label">{m.label}</span>
+            </button>
+          ))}
+        </div>
+        <input
+          className="note-label-input"
+          placeholder="Nota (opcional) — se guarda al tocar un emoji"
+          value={draftNote}
+          onChange={(e) => setDraftNote(e.target.value)}
+        />
+      </div>
+
+      <div className="mood-week-strip">
+        {last7.map((d) => (
+          <div key={d.iso} className="mood-week-day">
+            <span className="mood-week-emoji">{d.mood ? MOODS.find((m) => m.value === d.mood)?.emoji : "·"}</span>
+            <span className="mood-week-label">{d.weekday}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="notes-list">
+        {entries.length === 0 && <p className="empty-state">Registra tu primer estado de ánimo para ver tu historial.</p>}
+        {entries.slice(0, 30).map((e) => {
+          const mood = MOODS.find((m) => m.value === e.value);
+          return (
+            <div className="thought-item" key={e.id}>
+              <div>
+                <span>{mood?.emoji} {mood?.label}{e.note ? ` — ${e.note}` : ""}</span>
+                <div className="note-time">{timeAgo(e.ts)}</div>
+              </div>
+              <button onClick={() => removeEntry(e.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 function SaludTab({ onBack }) {
   const [saludView, setSaludView] = useState("medicamentos");
 
@@ -1710,19 +1793,21 @@ function SaludTab({ onBack }) {
     <>
       <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
       <p className="greeting">Salud</p>
-      <p className="subline">Medicamentos, comidas, ejercicio y sueño.</p>
+      <p className="subline">Medicamentos, comidas, ejercicio, sueño y ánimo.</p>
 
       <div className="subtab-row" style={{ flexWrap: "wrap" }}>
         <button className={`subtab-btn ${saludView === "medicamentos" ? "active" : ""}`} onClick={() => setSaludView("medicamentos")}>Medicamentos</button>
         <button className={`subtab-btn ${saludView === "comidas" ? "active" : ""}`} onClick={() => setSaludView("comidas")}>Comidas</button>
         <button className={`subtab-btn ${saludView === "ejercicio" ? "active" : ""}`} onClick={() => setSaludView("ejercicio")}>Ejercicio</button>
         <button className={`subtab-btn ${saludView === "sueno" ? "active" : ""}`} onClick={() => setSaludView("sueno")}>Sueño</button>
+        <button className={`subtab-btn ${saludView === "animo" ? "active" : ""}`} onClick={() => setSaludView("animo")}>Ánimo</button>
       </div>
 
       {saludView === "medicamentos" && <MedicamentosPanel />}
       {saludView === "comidas" && <ComidasPanel />}
       {saludView === "ejercicio" && <EjercicioPanel />}
       {saludView === "sueno" && <SuenoPanel />}
+      {saludView === "animo" && <EstadoAnimoPanel />}
     </>
   );
 }
@@ -1896,7 +1981,7 @@ async function scheduleAllNotifications() {
       const body = pendingPool.length > 0 ? pickRandom(pendingPool) : "¿Ya avanzaste algo hoy? Un paso pequeño cuenta.";
       notifications.push({
         id: id++,
-        title: "Un Paso",
+        title: "TDNight",
         body,
         schedule: { on: { hour, minute }, allowWhileIdle: true },
       });
@@ -1923,6 +2008,14 @@ async function scheduleAllNotifications() {
         body: `Registra si ya tuviste tu ${MEAL_LABELS[meal].toLowerCase()}`,
         schedule: { on: { hour: nh, minute: mm }, allowWhileIdle: true, repeats: true },
       });
+    });
+
+    // Recordatorio diario de registrar el ánimo (una vez al día, en la noche).
+    notifications.push({
+      id: id++,
+      title: "¿Cómo te fue hoy?",
+      body: "Tómate 5 segundos para registrar tu estado de ánimo.",
+      schedule: { on: { hour: 21, minute: 0 }, allowWhileIdle: true, repeats: true },
     });
 
     musicProjects.forEach((p) => {
@@ -2645,6 +2738,17 @@ export default function App() {
 
         .audio-error { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--coral); margin-top: 6px; }
 
+        .mood-scale { display: flex; justify-content: space-between; gap: 4px; margin: 10px 0 4px; }
+        .mood-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 2px; cursor: pointer; }
+        .mood-btn:active { background: var(--sage); }
+        .mood-emoji { font-size: 22px; line-height: 1; }
+        .mood-label { font-size: 9.5px; color: var(--ink-soft); text-align: center; }
+
+        .mood-week-strip { display: flex; justify-content: space-between; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 8px; margin-bottom: 16px; }
+        .mood-week-day { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .mood-week-emoji { font-size: 17px; }
+        .mood-week-label { font-size: 9.5px; color: var(--ink-soft); text-transform: capitalize; }
+
         .note-editor { display: flex; flex-direction: column; gap: 10px; }
         .note-title-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 600; color: var(--ink); outline: none; }
         .note-body-row { display: flex; gap: 8px; align-items: flex-start; }
@@ -3158,7 +3262,7 @@ export default function App() {
 
               <p className="affirm">Hoy avanzaste, aunque no se vea perfecto. Mañana hay otra oportunidad, no una deuda pendiente.</p>
 
-              <p className="build-tag">Un Paso · build {APP_VERSION}</p>
+              <p className="build-tag">TDNight · build {APP_VERSION}</p>
             </>
           )}
         </div>
