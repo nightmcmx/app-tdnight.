@@ -2049,9 +2049,26 @@ export default function App() {
   const [dark, setDark] = useState(() => loadLocal("unpaso_dark", false));
 
   // Si guardar notas/pensamientos en el dispositivo falla de verdad, en vez
-  // de fallar en silencio (como antes) se muestra un aviso — así se puede
-  // saber si el problema es que el guardado truena, en vez de adivinar.
-  const [storageError, setStorageError] = useState(false);
+  // de fallar en silencio (como antes) se muestra el error real y cuánto
+  // espacio de almacenamiento queda — la sospecha principal es que se llenó
+  // por los audios guardados, y esto lo confirma o lo descarta con datos.
+  const [storageError, setStorageError] = useState(null);
+  const reportStorageError = (err) => {
+    const base = err?.name ? `${err.name}${err.message ? ": " + err.message : ""}` : String(err || "error desconocido");
+    if (navigator.storage && navigator.storage.estimate) {
+      navigator.storage.estimate().then(({ usage, quota }) => {
+        if (usage != null && quota != null) {
+          const usageMb = (usage / 1024 / 1024).toFixed(1);
+          const quotaMb = (quota / 1024 / 1024).toFixed(1);
+          setStorageError(`${base} — espacio usado: ${usageMb} MB de ${quotaMb} MB`);
+        } else {
+          setStorageError(base);
+        }
+      }).catch(() => setStorageError(base));
+    } else {
+      setStorageError(base);
+    }
+  };
 
   const dailyStored = loadLocal("unpaso_daily", null);
   const dailyValid = dailyStored && dailyStored.date === todayKey();
@@ -2095,7 +2112,7 @@ export default function App() {
         if (legacy.length) setThoughts(legacy);
       }
       setThoughtsLoaded(true);
-    }).catch(() => { setThoughtsLoaded(true); setStorageError(true); });
+    }).catch((err) => { setThoughtsLoaded(true); reportStorageError(err); });
   }, []);
   const [draft, setDraft] = useState("");
   // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
@@ -2215,7 +2232,7 @@ export default function App() {
         if (legacy.length) setNotes(legacy);
       }
       setNotesLoaded(true);
-    }).catch(() => { setNotesLoaded(true); setStorageError(true); });
+    }).catch((err) => { setNotesLoaded(true); reportStorageError(err); });
   }, []);
 
   // Vacía la papelera sola: notas eliminadas hace más de 30 días se borran
@@ -2545,11 +2562,11 @@ export default function App() {
   // en silencio como antes.
   useEffect(() => {
     if (!thoughtsLoaded) return;
-    localforage.setItem("unpaso_thoughts_v2", thoughts).then(() => setStorageError(false)).catch(() => setStorageError(true));
+    localforage.setItem("unpaso_thoughts_v2", thoughts).then(() => setStorageError(null)).catch(reportStorageError);
   }, [thoughts, thoughtsLoaded]);
   useEffect(() => {
     if (!notesLoaded) return;
-    localforage.setItem("unpaso_notes_v2", notes).then(() => setStorageError(false)).catch(() => setStorageError(true));
+    localforage.setItem("unpaso_notes_v2", notes).then(() => setStorageError(null)).catch(reportStorageError);
   }, [notes, notesLoaded]);
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
@@ -2566,8 +2583,8 @@ export default function App() {
   useEffect(() => {
     const flushNow = () => {
       if (document.hidden) {
-        localforage.setItem("unpaso_notes_v2", notesRef.current).catch(() => setStorageError(true));
-        localforage.setItem("unpaso_thoughts_v2", thoughtsRef.current).catch(() => setStorageError(true));
+        localforage.setItem("unpaso_notes_v2", notesRef.current).catch(reportStorageError);
+        localforage.setItem("unpaso_thoughts_v2", thoughtsRef.current).catch(reportStorageError);
       }
     };
     document.addEventListener("visibilitychange", flushNow);
@@ -3045,7 +3062,7 @@ export default function App() {
         {storageError && (
           <div className="storage-warning">
             <AlertTriangle size={14} />
-            <span>No se pudo guardar en este dispositivo — tus notas podrían perderse si cierras la app.</span>
+            <span>No se pudo guardar. {storageError}</span>
           </div>
         )}
 
