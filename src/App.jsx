@@ -2048,6 +2048,11 @@ export default function App() {
   const [greeting] = useState(() => pickRandom(GREETINGS));
   const [dark, setDark] = useState(() => loadLocal("unpaso_dark", false));
 
+  // Si guardar notas/pensamientos en el dispositivo falla de verdad, en vez
+  // de fallar en silencio (como antes) se muestra un aviso — así se puede
+  // saber si el problema es que el guardado truena, en vez de adivinar.
+  const [storageError, setStorageError] = useState(false);
+
   const dailyStored = loadLocal("unpaso_daily", null);
   const dailyValid = dailyStored && dailyStored.date === todayKey();
 
@@ -2090,7 +2095,7 @@ export default function App() {
         if (legacy.length) setThoughts(legacy);
       }
       setThoughtsLoaded(true);
-    }).catch(() => setThoughtsLoaded(true));
+    }).catch(() => { setThoughtsLoaded(true); setStorageError(true); });
   }, []);
   const [draft, setDraft] = useState("");
   // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
@@ -2210,7 +2215,7 @@ export default function App() {
         if (legacy.length) setNotes(legacy);
       }
       setNotesLoaded(true);
-    }).catch(() => setNotesLoaded(true));
+    }).catch(() => { setNotesLoaded(true); setStorageError(true); });
   }, []);
 
   // Vacía la papelera sola: notas eliminadas hace más de 30 días se borran
@@ -2535,12 +2540,43 @@ export default function App() {
   useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
   // thoughts y notes se guardan en localforage (ver los useEffect de carga arriba);
   // el "if (loaded)" evita pisar los datos reales con el arreglo vacío inicial
-  // mientras la carga asíncrona todavía no termina.
-  useEffect(() => { if (thoughtsLoaded) localforage.setItem("unpaso_thoughts_v2", thoughts).catch(() => {}); }, [thoughts, thoughtsLoaded]);
-  useEffect(() => { if (notesLoaded) localforage.setItem("unpaso_notes_v2", notes).catch(() => {}); }, [notes, notesLoaded]);
+  // mientras la carga asíncrona todavía no termina. Si el guardado falla de
+  // verdad (no solo tarda), se prende el aviso en pantalla en vez de fallar
+  // en silencio como antes.
+  useEffect(() => {
+    if (!thoughtsLoaded) return;
+    localforage.setItem("unpaso_thoughts_v2", thoughts).then(() => setStorageError(false)).catch(() => setStorageError(true));
+  }, [thoughts, thoughtsLoaded]);
+  useEffect(() => {
+    if (!notesLoaded) return;
+    localforage.setItem("unpaso_notes_v2", notes).then(() => setStorageError(false)).catch(() => setStorageError(true));
+  }, [notes, notesLoaded]);
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
   }, [completedToday, focusMinutesToday]);
+
+  // Red de seguridad extra: en cuanto la app pasa a segundo plano (la
+  // sacas con el botón de inicio, cambias de app, etc.) se fuerza un
+  // guardado inmediato de lo que haya en pantalla en ese momento, por si
+  // el guardado automático de arriba no había alcanzado a terminar.
+  const notesRef = useRef(notes);
+  useEffect(() => { notesRef.current = notes; }, [notes]);
+  const thoughtsRef = useRef(thoughts);
+  useEffect(() => { thoughtsRef.current = thoughts; }, [thoughts]);
+  useEffect(() => {
+    const flushNow = () => {
+      if (document.hidden) {
+        localforage.setItem("unpaso_notes_v2", notesRef.current).catch(() => setStorageError(true));
+        localforage.setItem("unpaso_thoughts_v2", thoughtsRef.current).catch(() => setStorageError(true));
+      }
+    };
+    document.addEventListener("visibilitychange", flushNow);
+    window.addEventListener("pagehide", flushNow);
+    return () => {
+      document.removeEventListener("visibilitychange", flushNow);
+      window.removeEventListener("pagehide", flushNow);
+    };
+  }, []);
 
   return (
     <div className={`page ${dark ? "dark" : ""}`}>
@@ -2617,6 +2653,22 @@ export default function App() {
           z-index: 6;
           transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
         }
+
+        .storage-warning {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-shrink: 0;
+          background: var(--coral);
+          color: white;
+          font-family: 'Sora', sans-serif;
+          font-size: 11.5px;
+          font-weight: 600;
+          line-height: 1.4;
+          padding: 8px max(48px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+          padding-top: max(8px, env(safe-area-inset-top));
+        }
+        .storage-warning svg { flex-shrink: 0; }
 
         .screen {
           flex: 1;
@@ -2989,6 +3041,13 @@ export default function App() {
         <button className="theme-toggle" onClick={() => setDark((d) => !d)} aria-label="Cambiar a modo claro u oscuro">
           {dark ? <Sun size={16} /> : <Moon size={16} />}
         </button>
+
+        {storageError && (
+          <div className="storage-warning">
+            <AlertTriangle size={14} />
+            <span>No se pudo guardar en este dispositivo — tus notas podrían perderse si cierras la app.</span>
+          </div>
+        )}
 
         <div className="screen">
           {tab === "inicio" && (
