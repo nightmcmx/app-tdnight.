@@ -2194,6 +2194,7 @@ export default function App() {
   const [noteDraftLabel, setNoteDraftLabel] = useState("");
   const [noteDraftType, setNoteDraftType] = useState("texto"); // "texto" | "checklist"
   const [noteDraftItems, setNoteDraftItems] = useState([]);
+  const [noteDraftPinned, setNoteDraftPinned] = useState(false);
   const [noteFilter, setNoteFilter] = useState("todas");
   const [noteSearch, setNoteSearch] = useState("");
   const [noteViewMode, setNoteViewMode] = useState("grid"); // "grid" | "lista"
@@ -2210,6 +2211,7 @@ export default function App() {
     setNoteDraftLabel("");
     setNoteDraftType("texto");
     setNoteDraftItems([]);
+    setNoteDraftPinned(false);
     setNoteEditorOpen(true);
   };
 
@@ -2221,6 +2223,7 @@ export default function App() {
     setNoteDraftLabel(note.label);
     setNoteDraftType(note.type || "texto");
     setNoteDraftItems(note.items || []);
+    setNoteDraftPinned(!!note.pinned);
     setNoteEditorOpen(true);
   };
 
@@ -2233,7 +2236,7 @@ export default function App() {
     setEditingNoteId(null);
   };
 
-  const saveNote = () => {
+  const saveNote = (extra = {}) => {
     const cleanItems = noteDraftItems.map((it) => ({ ...it, text: it.text.trim() })).filter((it) => it.text);
     const isEmpty = !noteDraftTitle.trim() && (noteDraftType === "checklist" ? cleanItems.length === 0 : !noteDraftBody.trim());
     if (isEmpty) { closeNoteEditor(); return; }
@@ -2241,14 +2244,14 @@ export default function App() {
       setNotes((ns) => ns.map((n) => (n.id === editingNoteId
         ? {
           ...n, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor, label: noteDraftLabel.trim(),
-          type: noteDraftType, items: cleanItems, updatedAt: Date.now(),
+          type: noteDraftType, items: cleanItems, pinned: noteDraftPinned, updatedAt: Date.now(), ...extra,
         }
         : n)));
     } else {
       setNotes((ns) => [{
         id: Date.now(), title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor,
-        label: noteDraftLabel.trim(), pinned: false, archived: false, type: noteDraftType, items: cleanItems,
-        createdAt: Date.now(), updatedAt: Date.now(),
+        label: noteDraftLabel.trim(), pinned: noteDraftPinned, archived: false, type: noteDraftType, items: cleanItems,
+        createdAt: Date.now(), updatedAt: Date.now(), ...extra,
       }, ...ns]);
     }
     closeNoteEditor();
@@ -2419,6 +2422,15 @@ export default function App() {
 
   // --- Notificaciones locales ---
   useEffect(() => { scheduleAllNotifications(); }, []);
+
+  // --- Quick Actions de iOS (mantener presionado el ícono) ---
+  // El lado nativo (SceneDelegate) despacha este evento con el nombre de la
+  // pestaña como detail, ej: window.dispatchEvent(new CustomEvent("tdnight-shortcut", { detail: "captura" }))
+  useEffect(() => {
+    const handler = (e) => { if (e.detail) setTab(e.detail); };
+    window.addEventListener("tdnight-shortcut", handler);
+    return () => window.removeEventListener("tdnight-shortcut", handler);
+  }, []);
 
   // --- Guardado local automático ---
   useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
@@ -2725,17 +2737,6 @@ export default function App() {
         .check-item span.done { text-decoration: line-through; opacity: 0.55; }
         .check-more { font-size: 11.5px; color: var(--ink-soft); padding-left: 22px; }
 
-        .type-toggle-row { display: flex; gap: 8px; }
-        .type-toggle-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
-        .type-toggle-btn.active { background: var(--sage-dark); border-color: var(--sage-dark); color: #F7F4EC; }
-
-        .checklist-editor { display: flex; flex-direction: column; gap: 8px; }
-        .checklist-editor-row { display: flex; align-items: center; gap: 8px; }
-        .checklist-editor-row input[type="checkbox"] { accent-color: var(--sage-dark); flex-shrink: 0; }
-        .checklist-item-input { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 10px; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); outline: none; }
-        .checklist-editor-row button { background: none; border: none; color: var(--ink-soft); cursor: pointer; flex-shrink: 0; }
-        .add-item-btn { display: flex; align-items: center; gap: 6px; background: none; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 13px; color: var(--ink-soft); cursor: pointer; align-self: flex-start; }
-
         .audio-error { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--coral); margin-top: 6px; }
 
         .mood-scale { display: flex; justify-content: space-between; gap: 4px; margin: 10px 0 4px; }
@@ -2752,12 +2753,36 @@ export default function App() {
         .note-editor { display: flex; flex-direction: column; gap: 10px; }
         .note-title-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 600; color: var(--ink); outline: none; }
         .note-body-row { display: flex; gap: 8px; align-items: flex-start; }
-        .note-body-input { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; resize: vertical; }
         .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; }
 
-        .swatch-row { display: flex; gap: 8px; }
-        .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
-        .swatch.selected { border-color: var(--ink); }
+        /* Editor de notas estilo Google Keep */
+        .keep-editor { display: flex; flex-direction: column; gap: 10px; border-radius: 20px; padding: 16px; border: 1px solid var(--line); }
+        .keep-topbar { display: flex; align-items: center; justify-content: space-between; }
+        .keep-topbar button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 4px; display: flex; }
+        .keep-topbar .pin-btn.active { color: var(--ink); }
+        .keep-title-input { border: none; background: transparent; outline: none; font-family: 'Sora', sans-serif; font-size: 17px; font-weight: 700; color: var(--ink); padding: 0; }
+        .keep-title-input::placeholder { color: var(--ink-soft); opacity: 0.75; }
+        .keep-body-row { display: flex; align-items: flex-start; gap: 8px; }
+        .keep-body-input { flex: 1; border: none; background: transparent; outline: none; resize: vertical; font-family: 'Sora', sans-serif; font-size: 15px; line-height: 1.5; color: var(--ink); padding: 0; min-height: 90px; }
+        .keep-body-input::placeholder { color: var(--ink-soft); opacity: 0.75; }
+
+        .keep-checklist-editor { display: flex; flex-direction: column; gap: 2px; }
+        .keep-checklist-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+        .keep-checklist-row input[type="checkbox"] { accent-color: var(--sage-dark); flex-shrink: 0; }
+        .keep-checklist-item-input { flex: 1; border: none; background: transparent; padding: 2px 0; font-family: 'Sora', sans-serif; font-size: 14.5px; color: var(--ink); outline: none; }
+        .keep-checklist-row .remove-item-btn { background: none; border: none; color: var(--ink-soft); opacity: 0.55; cursor: pointer; flex-shrink: 0; }
+        .keep-add-item { display: flex; align-items: center; gap: 6px; background: none; border: none; color: var(--ink-soft); font-family: 'Sora', sans-serif; font-size: 13.5px; cursor: pointer; padding: 7px 0; align-self: flex-start; }
+
+        .keep-custom-label-input { flex-shrink: 0; width: 110px; border: 1px dashed var(--line); background: transparent; border-radius: 999px; padding: 6px 12px; font-family: 'Sora', sans-serif; font-size: 12px; color: var(--ink-soft); outline: none; }
+
+        .keep-toolbar { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+        .keep-toolbar button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 7px; display: flex; border-radius: 10px; }
+        .keep-toolbar .toolbar-spacer { flex: 1; }
+        .keep-edited-label { font-size: 10.5px; color: var(--ink-soft); opacity: 0.75; padding-right: 4px; white-space: nowrap; }
+
+        .swatch-row { display: flex; gap: 9px; overflow-x: auto; padding: 2px 0; }
+        .swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; flex-shrink: 0; }
+        .swatch.selected { border-color: var(--ink); box-shadow: 0 0 0 2px var(--paper); }
 
         .note-editor-actions { display: flex; gap: 10px; margin-top: 4px; }
         .editor-btn { flex: 1; border-radius: 14px; padding: 12px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; }
@@ -3062,31 +3087,29 @@ export default function App() {
                     )}
                   </>
                 ) : (
-                  <div className="note-editor">
-                    <div className="type-toggle-row">
-                      <button className={`type-toggle-btn ${noteDraftType === "texto" ? "active" : ""}`} onClick={() => setNoteDraftType("texto")}>
-                        <Type size={14} /> Texto
-                      </button>
-                      <button className={`type-toggle-btn ${noteDraftType === "checklist" ? "active" : ""}`} onClick={() => setNoteDraftType("checklist")}>
-                        <ListChecks size={14} /> Lista
+                  <div className="keep-editor" style={{ background: noteColorHex(noteDraftColor, dark) || "var(--surface)" }}>
+                    <div className="keep-topbar">
+                      <button onClick={saveNote} aria-label="Guardar y cerrar"><ArrowLeft size={19} /></button>
+                      <button className={`pin-btn ${noteDraftPinned ? "active" : ""}`} onClick={() => setNoteDraftPinned((p) => !p)} aria-label="Fijar">
+                        <Pin size={18} fill={noteDraftPinned ? "currentColor" : "none"} />
                       </button>
                     </div>
 
                     <input
-                      className="note-title-input"
-                      placeholder="Título (opcional)"
+                      className="keep-title-input"
+                      placeholder="Título"
                       value={noteDraftTitle}
                       onChange={(e) => setNoteDraftTitle(e.target.value)}
                     />
 
                     {noteDraftType === "texto" ? (
-                      <div className="note-body-row">
+                      <div className="keep-body-row">
                         <textarea
-                          className="note-body-input"
+                          className="keep-body-input"
                           placeholder="Escribe tu nota…"
                           value={noteDraftBody}
                           onChange={(e) => setNoteDraftBody(e.target.value)}
-                          rows={4}
+                          rows={5}
                         />
                         {micSupported && (
                           <button className={`icon-btn mic ${noteListening ? "listening" : ""}`} onClick={toggleNoteDictation} aria-label="Dictar">
@@ -3095,20 +3118,20 @@ export default function App() {
                         )}
                       </div>
                     ) : (
-                      <div className="checklist-editor">
+                      <div className="keep-checklist-editor">
                         {noteDraftItems.map((it) => (
-                          <div className="checklist-editor-row" key={it.id}>
+                          <div className="keep-checklist-row" key={it.id}>
                             <input type="checkbox" checked={it.done} onChange={() => toggleDraftItemDone(it.id)} />
                             <input
-                              className="checklist-item-input"
+                              className="keep-checklist-item-input"
                               placeholder="Elemento de la lista…"
                               value={it.text}
                               onChange={(e) => updateDraftItem(it.id, e.target.value)}
                             />
-                            <button onClick={() => removeDraftItem(it.id)} aria-label="Quitar elemento"><Trash2 size={14} /></button>
+                            <button className="remove-item-btn" onClick={() => removeDraftItem(it.id)} aria-label="Quitar elemento"><Trash2 size={14} /></button>
                           </div>
                         ))}
-                        <button className="add-item-btn" onClick={addDraftItem}><Plus size={14} /> Agregar elemento</button>
+                        <button className="keep-add-item" onClick={addDraftItem}><Plus size={14} /> Agregar elemento</button>
                       </div>
                     )}
 
@@ -3124,30 +3147,40 @@ export default function App() {
                       ))}
                     </div>
 
-                    <input
-                      className="note-label-input"
-                      placeholder="Etiqueta (opcional)"
-                      value={noteDraftLabel}
-                      onChange={(e) => setNoteDraftLabel(e.target.value)}
-                    />
-                    <div className="filter-row">
+                    <div className="filter-row" style={{ marginBottom: 0 }}>
                       {NOTE_CATEGORIES.map((cat) => (
                         <button
                           key={cat}
                           className={`filter-chip ${noteDraftLabel === cat ? "active" : ""}`}
-                          onClick={() => setNoteDraftLabel(cat)}
+                          onClick={() => setNoteDraftLabel(noteDraftLabel === cat ? "" : cat)}
                         >
                           {cat}
                         </button>
                       ))}
+                      <input
+                        className="keep-custom-label-input"
+                        placeholder="Otra etiqueta…"
+                        value={NOTE_CATEGORIES.includes(noteDraftLabel) ? "" : noteDraftLabel}
+                        onChange={(e) => setNoteDraftLabel(e.target.value)}
+                      />
                     </div>
 
-                    <div className="note-editor-actions">
-                      <button className="editor-btn ghost" onClick={closeNoteEditor}>Cancelar</button>
+                    <div className="keep-toolbar">
+                      <button onClick={() => setNoteDraftType((t) => (t === "texto" ? "checklist" : "texto"))} aria-label="Cambiar a lista">
+                        {noteDraftType === "texto" ? <ListChecks size={18} /> : <Type size={18} />}
+                      </button>
                       {editingNoteId && (
-                        <button className="editor-btn ghost" onClick={() => deleteNote(editingNoteId)}><Trash2 size={15} /></button>
+                        <button onClick={() => saveNote({ archived: !notes.find((n) => n.id === editingNoteId)?.archived })} aria-label="Archivar">
+                          <Archive size={18} />
+                        </button>
                       )}
-                      <button className="editor-btn primary" onClick={saveNote}>Guardar</button>
+                      {editingNoteId && (
+                        <button onClick={() => deleteNote(editingNoteId)} aria-label="Eliminar">
+                          <Trash2 size={18} />
+                        </button>
+                      )}
+                      <span className="toolbar-spacer" />
+                      {editingNoteId && <span className="keep-edited-label">{timeAgo(notes.find((n) => n.id === editingNoteId)?.updatedAt)}</span>}
                     </div>
                   </div>
                 )
