@@ -7,7 +7,7 @@ import {
   Home, Mic, Timer as TimerIcon, Sparkles, Check, Shuffle, Play, Pause, RotateCcw,
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
-  Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle,
+  Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle, Maximize2,
 } from "lucide-react";
 
 // Súbele este número cada vez que compiles una versión nueva —
@@ -2075,7 +2075,23 @@ export default function App() {
   const shuffleStep = () => advanceStep();
 
   // --- Captura rápida ---
-  const [thoughts, setThoughts] = useState(() => loadLocal("unpaso_thoughts", []));
+  // Guardado en localforage (IndexedDB) en vez de localStorage: en algunos
+  // celulares localStorage se puede vaciar al cerrar la app por completo;
+  // IndexedDB es el mismo almacenamiento que ya usan los audios y es más
+  // confiable. Si detecta datos viejos guardados con el sistema anterior,
+  // los migra una sola vez para no perder nada.
+  const [thoughts, setThoughts] = useState([]);
+  const [thoughtsLoaded, setThoughtsLoaded] = useState(false);
+  useEffect(() => {
+    localforage.getItem("unpaso_thoughts_v2").then((saved) => {
+      if (saved) setThoughts(saved);
+      else {
+        const legacy = loadLocal("unpaso_thoughts", []);
+        if (legacy.length) setThoughts(legacy);
+      }
+      setThoughtsLoaded(true);
+    }).catch(() => setThoughtsLoaded(true));
+  }, []);
   const [draft, setDraft] = useState("");
   // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
   // OJO: esto es aparte de si se puede grabar audio — el audio se graba igual
@@ -2184,7 +2200,29 @@ export default function App() {
   };
 
   // --- Notas ---
-  const [notes, setNotes] = useState(() => loadLocal("unpaso_notes", []));
+  const [notes, setNotes] = useState([]);
+  const [notesLoaded, setNotesLoaded] = useState(false);
+  useEffect(() => {
+    localforage.getItem("unpaso_notes_v2").then((saved) => {
+      if (saved) setNotes(saved);
+      else {
+        const legacy = loadLocal("unpaso_notes", []);
+        if (legacy.length) setNotes(legacy);
+      }
+      setNotesLoaded(true);
+    }).catch(() => setNotesLoaded(true));
+  }, []);
+
+  // Vacía la papelera sola: notas eliminadas hace más de 30 días se borran
+  // para siempre. Se revisa una vez por apertura de la app.
+  useEffect(() => {
+    if (!notesLoaded) return;
+    const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+    setNotes((ns) => {
+      const cleaned = ns.filter((n) => !n.trashedAt || Date.now() - n.trashedAt < THIRTY_DAYS_MS);
+      return cleaned.length === ns.length ? ns : cleaned;
+    });
+  }, [notesLoaded]);
   const [notesSubTab, setNotesSubTab] = useState("capturado");
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState(null);
@@ -2198,6 +2236,7 @@ export default function App() {
   const [noteDraftEscala, setNoteDraftEscala] = useState("");
   const [noteDraftTempo, setNoteDraftTempo] = useState("");
   const [noteDraftBeatRef, setNoteDraftBeatRef] = useState("");
+  const [noteReadMode, setNoteReadMode] = useState(false);
   const [noteFilter, setNoteFilter] = useState("todas");
   const [noteSearch, setNoteSearch] = useState("");
   const [noteViewMode, setNoteViewMode] = useState("grid"); // "grid" | "lista"
@@ -2218,6 +2257,7 @@ export default function App() {
     setNoteDraftEscala("");
     setNoteDraftTempo("");
     setNoteDraftBeatRef("");
+    setNoteReadMode(false);
     setNoteEditorOpen(true);
   };
 
@@ -2233,6 +2273,7 @@ export default function App() {
     setNoteDraftEscala(note.escala || "");
     setNoteDraftTempo(note.tempo || "");
     setNoteDraftBeatRef(note.beatRef || "");
+    setNoteReadMode(false);
     setNoteEditorOpen(true);
   };
 
@@ -2241,6 +2282,7 @@ export default function App() {
       setNoteListening(false);
       SpeechRecognition.stop().catch(() => {});
     }
+    setNoteReadMode(false);
     setNoteEditorOpen(false);
     setEditingNoteId(null);
   };
@@ -2271,21 +2313,32 @@ export default function App() {
     closeNoteEditor();
   };
 
-  // Borrado con "deshacer": la nota se oculta de inmediato, pero solo se
-  // elimina de verdad 5 segundos después (o nunca, si se presiona Deshacer).
+  // Borrar manda la nota a la papelera de inmediato (desaparece de las vistas
+  // normales), y por 5 segundos se puede deshacer con el snackbar. Pasados
+  // esos 5 segundos ya no se pierde nada más — se queda en la papelera 30
+  // días por si la necesitas después, y ahí sí se puede restaurar o borrar
+  // para siempre cuando quieras.
   const deleteNote = (id) => {
     if (editingNoteId === id) closeNoteEditor();
+    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: Date.now() } : n)));
     setPendingDeleteId(id);
     clearTimeout(pendingDeleteTimeoutRef.current);
-    pendingDeleteTimeoutRef.current = setTimeout(() => {
-      setNotes((ns) => ns.filter((n) => n.id !== id));
-      setPendingDeleteId(null);
-    }, 5000);
+    pendingDeleteTimeoutRef.current = setTimeout(() => setPendingDeleteId(null), 5000);
   };
 
   const undoDeleteNote = () => {
     clearTimeout(pendingDeleteTimeoutRef.current);
+    if (pendingDeleteId) {
+      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: undefined } : n)));
+    }
     setPendingDeleteId(null);
+  };
+
+  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: undefined } : n)));
+
+  const permanentlyDeleteNote = (id) => {
+    if (!window.confirm("¿Eliminar esta nota para siempre? No se puede deshacer.")) return;
+    setNotes((ns) => ns.filter((n) => n.id !== id));
   };
 
   const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
@@ -2328,11 +2381,11 @@ export default function App() {
 
   const uniqueLabels = Array.from(new Set([
     ...NOTE_CATEGORIES,
-    ...notes.filter((n) => !n.archived && n.label).map((n) => n.label),
+    ...notes.filter((n) => !n.archived && !n.trashedAt && n.label).map((n) => n.label),
   ]));
 
   const visibleNotes = notes
-    .filter((n) => n.id !== pendingDeleteId)
+    .filter((n) => !n.trashedAt)
     .filter((n) => {
       if (noteFilter === "archivadas") return n.archived;
       if (noteFilter === "todas") return !n.archived;
@@ -2349,47 +2402,76 @@ export default function App() {
   const pinnedNotes = visibleNotes.filter((n) => n.pinned);
   const otherNotes = visibleNotes.filter((n) => !n.pinned);
 
-  const renderNoteCard = (n) => (
-    <div
-      key={n.id}
-      className="note-card"
-      style={{ background: noteColorHex(n.color, dark) || "var(--surface)" }}
-      onClick={() => openEditNote(n)}
-    >
-      {n.title && <div className="note-title">{n.title}</div>}
-      {n.type === "checklist" ? (
-        <div className="note-checklist-preview">
-          {(n.items || []).slice(0, 6).map((it) => (
-            <label key={it.id} className="check-item" onClick={(e) => e.stopPropagation()}>
-              <input type="checkbox" checked={it.done} onChange={() => toggleNoteItemDone(n.id, it.id)} />
-              <span className={it.done ? "done" : ""}>{it.text}</span>
-            </label>
-          ))}
-          {(n.items || []).length > 6 && <span className="check-more">+{n.items.length - 6} más</span>}
+  const trashedNotes = notes
+    .filter((n) => n.trashedAt)
+    .filter((n) => {
+      const q = noteSearch.trim().toLowerCase();
+      if (!q) return true;
+      const haystacks = [n.title, n.body, n.label, ...(n.items || []).map((it) => it.text)];
+      return haystacks.some((s) => s && s.toLowerCase().includes(q));
+    })
+    .sort((a, b) => b.trashedAt - a.trashedAt);
+
+  const renderNoteCard = (n) => {
+    const inTrash = !!n.trashedAt;
+    const daysLeft = inTrash ? Math.max(0, 30 - Math.floor((Date.now() - n.trashedAt) / 86400000)) : null;
+    return (
+      <div
+        key={n.id}
+        className="note-card"
+        style={{ background: noteColorHex(n.color, dark) || "var(--surface)" }}
+        onClick={() => { if (!inTrash) openEditNote(n); }}
+      >
+        {n.title && <div className="note-title">{n.title}</div>}
+        {n.type === "checklist" ? (
+          <div className="note-checklist-preview">
+            {(n.items || []).slice(0, 6).map((it) => (
+              <label key={it.id} className="check-item" onClick={(e) => e.stopPropagation()}>
+                <input type="checkbox" checked={it.done} disabled={inTrash} onChange={() => toggleNoteItemDone(n.id, it.id)} />
+                <span className={it.done ? "done" : ""}>{it.text}</span>
+              </label>
+            ))}
+            {(n.items || []).length > 6 && <span className="check-more">+{n.items.length - 6} más</span>}
+          </div>
+        ) : (
+          n.body && <div className="note-body">{n.body}</div>
+        )}
+        {(n.escala || n.tempo) && (
+          <div className="note-music-meta">🎵 {[n.escala, n.tempo].filter(Boolean).join(" · ")}</div>
+        )}
+        <div className="note-meta-row">
+          {n.label && <span className="note-label">{n.label}</span>}
+          <span className="note-time">
+            {inTrash ? `Se borra en ${daysLeft} día${daysLeft === 1 ? "" : "s"}` : timeAgo(n.updatedAt || n.createdAt)}
+          </span>
         </div>
-      ) : (
-        n.body && <div className="note-body">{n.body}</div>
-      )}
-      {(n.escala || n.tempo) && (
-        <div className="note-music-meta">🎵 {[n.escala, n.tempo].filter(Boolean).join(" · ")}</div>
-      )}
-      <div className="note-meta-row">
-        {n.label && <span className="note-label">{n.label}</span>}
-        <span className="note-time">{timeAgo(n.updatedAt || n.createdAt)}</span>
+        <div className="note-actions">
+          {inTrash ? (
+            <>
+              <button onClick={(e) => { e.stopPropagation(); restoreNote(n.id); }} aria-label="Restaurar">
+                <RotateCcw size={14} />
+              </button>
+              <button onClick={(e) => { e.stopPropagation(); permanentlyDeleteNote(n.id); }} aria-label="Eliminar para siempre">
+                <Trash2 size={14} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={(e) => { e.stopPropagation(); togglePin(n.id); }} aria-label="Fijar">
+                <Pin size={14} fill={n.pinned ? "currentColor" : "none"} />
+              </button>
+              <button onClick={(e) => { e.stopPropagation(); toggleArchive(n.id); }} aria-label={n.archived ? "Desarchivar" : "Archivar"}>
+                <Archive size={14} />
+              </button>
+              <button onClick={(e) => { e.stopPropagation(); deleteNote(n.id); }} aria-label="Eliminar">
+                <Trash2 size={14} />
+              </button>
+            </>
+          )}
+        </div>
       </div>
-      <div className="note-actions">
-        <button onClick={(e) => { e.stopPropagation(); togglePin(n.id); }} aria-label="Fijar">
-          <Pin size={14} fill={n.pinned ? "currentColor" : "none"} />
-        </button>
-        <button onClick={(e) => { e.stopPropagation(); toggleArchive(n.id); }} aria-label={n.archived ? "Desarchivar" : "Archivar"}>
-          <Archive size={14} />
-        </button>
-        <button onClick={(e) => { e.stopPropagation(); deleteNote(n.id); }} aria-label="Eliminar">
-          <Trash2 size={14} />
-        </button>
-      </div>
-    </div>
-  );
+    );
+  };
 
   // --- Enfoque (body doubling) ---
   const [duration, setDuration] = useState(25);
@@ -2451,8 +2533,11 @@ export default function App() {
 
   // --- Guardado local automático ---
   useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
-  useEffect(() => { saveLocal("unpaso_thoughts", thoughts); }, [thoughts]);
-  useEffect(() => { saveLocal("unpaso_notes", notes); }, [notes]);
+  // thoughts y notes se guardan en localforage (ver los useEffect de carga arriba);
+  // el "if (loaded)" evita pisar los datos reales con el arreglo vacío inicial
+  // mientras la carga asíncrona todavía no termina.
+  useEffect(() => { if (thoughtsLoaded) localforage.setItem("unpaso_thoughts_v2", thoughts).catch(() => {}); }, [thoughts, thoughtsLoaded]);
+  useEffect(() => { if (notesLoaded) localforage.setItem("unpaso_notes_v2", notes).catch(() => {}); }, [notes, notesLoaded]);
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
   }, [completedToday, focusMinutesToday]);
@@ -2805,6 +2890,11 @@ export default function App() {
         .keep-toolbar .toolbar-spacer { flex: 1; }
         .keep-edited-label { font-size: 10.5px; color: var(--ink-soft); opacity: 0.75; padding-right: 4px; white-space: nowrap; }
 
+        .keep-read-mode { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; padding: 28px 22px; padding-top: calc(28px + env(safe-area-inset-top, 0px)); padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+        .keep-read-title { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 20px; color: var(--ink); margin: 0 0 16px; }
+        .keep-read-body { flex: 1; margin: 0; font-family: 'Sora', sans-serif; font-size: 24px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; }
+        .keep-read-hint { text-align: center; font-size: 11px; color: var(--ink-soft); opacity: 0.7; padding-top: 18px; }
+
         .swatch-row { display: flex; gap: 9px; overflow-x: auto; padding: 2px 0; }
         .swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; flex-shrink: 0; }
         .swatch.selected { border-color: var(--ink); box-shadow: 0 0 0 2px var(--paper); }
@@ -3086,31 +3176,54 @@ export default function App() {
                     <div className="filter-row">
                       <button className={`filter-chip ${noteFilter === "todas" ? "active" : ""}`} onClick={() => setNoteFilter("todas")}>Todas</button>
                       <button className={`filter-chip ${noteFilter === "archivadas" ? "active" : ""}`} onClick={() => setNoteFilter("archivadas")}>Archivadas</button>
+                      <button className={`filter-chip ${noteFilter === "papelera" ? "active" : ""}`} onClick={() => setNoteFilter("papelera")}>Papelera</button>
                       {uniqueLabels.map((l) => (
                         <button key={l} className={`filter-chip ${noteFilter === l ? "active" : ""}`} onClick={() => setNoteFilter(l)}>{l}</button>
                       ))}
                     </div>
 
-                    {visibleNotes.length === 0 && <p className="empty-state">No hay notas aquí todavía.</p>}
-
-                    {pinnedNotes.length > 0 && (
+                    {noteFilter === "papelera" ? (
                       <>
-                        <p className="notes-section-label"><Pin size={12} /> Fijadas</p>
+                        {trashedNotes.length === 0 && <p className="empty-state">La papelera está vacía.</p>}
+                        {trashedNotes.length > 0 && <p className="notes-section-label">Se borran para siempre a los 30 días</p>}
                         <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
-                          {pinnedNotes.map(renderNoteCard)}
+                          {trashedNotes.map(renderNoteCard)}
                         </div>
                       </>
-                    )}
-
-                    {otherNotes.length > 0 && (
+                    ) : (
                       <>
-                        {pinnedNotes.length > 0 && <p className="notes-section-label">Otras</p>}
-                        <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
-                          {otherNotes.map(renderNoteCard)}
-                        </div>
+                        {visibleNotes.length === 0 && <p className="empty-state">No hay notas aquí todavía.</p>}
+
+                        {pinnedNotes.length > 0 && (
+                          <>
+                            <p className="notes-section-label"><Pin size={12} /> Fijadas</p>
+                            <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
+                              {pinnedNotes.map(renderNoteCard)}
+                            </div>
+                          </>
+                        )}
+
+                        {otherNotes.length > 0 && (
+                          <>
+                            {pinnedNotes.length > 0 && <p className="notes-section-label">Otras</p>}
+                            <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
+                              {otherNotes.map(renderNoteCard)}
+                            </div>
+                          </>
+                        )}
                       </>
                     )}
                   </>
+                ) : noteReadMode ? (
+                  <div
+                    className="keep-read-mode"
+                    style={{ background: noteColorHex(noteDraftColor, dark) || "var(--surface)" }}
+                    onClick={() => setNoteReadMode(false)}
+                  >
+                    {noteDraftTitle && <p className="keep-read-title">{noteDraftTitle}</p>}
+                    <p className="keep-read-body">{noteDraftBody}</p>
+                    <span className="keep-read-hint">Toca la pantalla para volver a editar</span>
+                  </div>
                 ) : (
                   <div className="keep-editor" style={{ background: noteColorHex(noteDraftColor, dark) || "var(--surface)" }}>
                     <div className="keep-topbar">
@@ -3228,6 +3341,11 @@ export default function App() {
                       <button onClick={() => setNoteDraftType((t) => (t === "texto" ? "checklist" : "texto"))} aria-label="Cambiar a lista">
                         {noteDraftType === "texto" ? <ListChecks size={18} /> : <Type size={18} />}
                       </button>
+                      {noteDraftType === "texto" && noteDraftBody.trim() && (
+                        <button onClick={() => setNoteReadMode(true)} aria-label="Modo lectura">
+                          <Maximize2 size={18} />
+                        </button>
+                      )}
                       {editingNoteId && (
                         <button onClick={() => saveNote({ archived: !notes.find((n) => n.id === editingNoteId)?.archived })} aria-label="Archivar">
                           <Archive size={18} />
