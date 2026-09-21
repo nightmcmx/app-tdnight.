@@ -2195,6 +2195,9 @@ export default function App() {
   const [noteDraftType, setNoteDraftType] = useState("texto"); // "texto" | "checklist"
   const [noteDraftItems, setNoteDraftItems] = useState([]);
   const [noteDraftPinned, setNoteDraftPinned] = useState(false);
+  const [noteDraftEscala, setNoteDraftEscala] = useState("");
+  const [noteDraftTempo, setNoteDraftTempo] = useState("");
+  const [noteDraftBeatRef, setNoteDraftBeatRef] = useState("");
   const [noteFilter, setNoteFilter] = useState("todas");
   const [noteSearch, setNoteSearch] = useState("");
   const [noteViewMode, setNoteViewMode] = useState("grid"); // "grid" | "lista"
@@ -2212,6 +2215,9 @@ export default function App() {
     setNoteDraftType("texto");
     setNoteDraftItems([]);
     setNoteDraftPinned(false);
+    setNoteDraftEscala("");
+    setNoteDraftTempo("");
+    setNoteDraftBeatRef("");
     setNoteEditorOpen(true);
   };
 
@@ -2224,6 +2230,9 @@ export default function App() {
     setNoteDraftType(note.type || "texto");
     setNoteDraftItems(note.items || []);
     setNoteDraftPinned(!!note.pinned);
+    setNoteDraftEscala(note.escala || "");
+    setNoteDraftTempo(note.tempo || "");
+    setNoteDraftBeatRef(note.beatRef || "");
     setNoteEditorOpen(true);
   };
 
@@ -2240,18 +2249,23 @@ export default function App() {
     const cleanItems = noteDraftItems.map((it) => ({ ...it, text: it.text.trim() })).filter((it) => it.text);
     const isEmpty = !noteDraftTitle.trim() && (noteDraftType === "checklist" ? cleanItems.length === 0 : !noteDraftBody.trim());
     if (isEmpty) { closeNoteEditor(); return; }
+    // Los campos de canción solo se guardan si la etiqueta es "Canciones" —
+    // así, si cambias de categoría, no se quedan datos musicales huérfanos.
+    const musicFields = noteDraftLabel.trim() === "Canciones"
+      ? { escala: noteDraftEscala.trim(), tempo: noteDraftTempo.trim(), beatRef: noteDraftBeatRef.trim() }
+      : { escala: "", tempo: "", beatRef: "" };
     if (editingNoteId) {
       setNotes((ns) => ns.map((n) => (n.id === editingNoteId
         ? {
           ...n, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor, label: noteDraftLabel.trim(),
-          type: noteDraftType, items: cleanItems, pinned: noteDraftPinned, updatedAt: Date.now(), ...extra,
+          type: noteDraftType, items: cleanItems, pinned: noteDraftPinned, updatedAt: Date.now(), ...musicFields, ...extra,
         }
         : n)));
     } else {
       setNotes((ns) => [{
         id: Date.now(), title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor,
         label: noteDraftLabel.trim(), pinned: noteDraftPinned, archived: false, type: noteDraftType, items: cleanItems,
-        createdAt: Date.now(), updatedAt: Date.now(), ...extra,
+        createdAt: Date.now(), updatedAt: Date.now(), ...musicFields, ...extra,
       }, ...ns]);
     }
     closeNoteEditor();
@@ -2355,6 +2369,9 @@ export default function App() {
         </div>
       ) : (
         n.body && <div className="note-body">{n.body}</div>
+      )}
+      {(n.escala || n.tempo) && (
+        <div className="note-music-meta">🎵 {[n.escala, n.tempo].filter(Boolean).join(" · ")}</div>
       )}
       <div className="note-meta-row">
         {n.label && <span className="note-label">{n.label}</span>}
@@ -2775,6 +2792,14 @@ export default function App() {
 
         .keep-custom-label-input { flex-shrink: 0; width: 110px; border: 1px dashed var(--line); background: transparent; border-radius: 999px; padding: 6px 12px; font-family: 'Sora', sans-serif; font-size: 12px; color: var(--ink-soft); outline: none; }
 
+        .keep-music-fields { display: flex; flex-direction: column; gap: 8px; }
+        .keep-music-row { display: flex; gap: 8px; }
+        .keep-music-box { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 10px; }
+        .keep-music-label { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink-soft); opacity: 0.85; margin-bottom: 2px; }
+        .keep-music-input { width: 100%; border: none; background: transparent; outline: none; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); padding: 0; }
+        .keep-music-input::placeholder { color: var(--ink-soft); opacity: 0.6; }
+        .note-music-meta { font-size: 11px; color: var(--ink-soft); opacity: 0.85; margin-top: 4px; }
+
         .keep-toolbar { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
         .keep-toolbar button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 7px; display: flex; border-radius: 10px; }
         .keep-toolbar .toolbar-spacer { flex: 1; }
@@ -3164,6 +3189,40 @@ export default function App() {
                         onChange={(e) => setNoteDraftLabel(e.target.value)}
                       />
                     </div>
+
+                    {noteDraftLabel === "Canciones" && (
+                      <div className="keep-music-fields">
+                        <div className="keep-music-row">
+                          <div className="keep-music-box">
+                            <span className="keep-music-label">Escala</span>
+                            <input
+                              className="keep-music-input"
+                              placeholder="ej. Do menor"
+                              value={noteDraftEscala}
+                              onChange={(e) => setNoteDraftEscala(e.target.value)}
+                            />
+                          </div>
+                          <div className="keep-music-box">
+                            <span className="keep-music-label">Tempo</span>
+                            <input
+                              className="keep-music-input"
+                              placeholder="ej. 128 BPM"
+                              value={noteDraftTempo}
+                              onChange={(e) => setNoteDraftTempo(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        <div className="keep-music-box">
+                          <span className="keep-music-label">Beat de referencia</span>
+                          <input
+                            className="keep-music-input"
+                            placeholder="Nombre, artista o link"
+                            value={noteDraftBeatRef}
+                            onChange={(e) => setNoteDraftBeatRef(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
 
                     <div className="keep-toolbar">
                       <button onClick={() => setNoteDraftType((t) => (t === "texto" ? "checklist" : "texto"))} aria-label="Cambiar a lista">
