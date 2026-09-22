@@ -2351,12 +2351,12 @@ export default function App() {
   const undoDeleteNote = () => {
     clearTimeout(pendingDeleteTimeoutRef.current);
     if (pendingDeleteId) {
-      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: undefined } : n)));
+      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: null } : n)));
     }
     setPendingDeleteId(null);
   };
 
-  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: undefined } : n)));
+  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null } : n)));
 
   const permanentlyDeleteNote = (id) => {
     if (!window.confirm("¿Eliminar esta nota para siempre? No se puede deshacer.")) return;
