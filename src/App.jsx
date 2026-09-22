@@ -60,6 +60,59 @@ function sanitizeForStorage(value) {
   }
 }
 
+// Guardado con doble respaldo: escribe en localforage (IndexedDB) Y en
+// localStorage al mismo tiempo, y RELEE justo después de escribir para
+// confirmar que de verdad quedó ahí — un guardado que no truena pero
+// tampoco persiste de verdad es un tipo de falla distinto a un error, y así
+// se detecta también. Mientras UNO de los dos sistemas funcione en este
+// dispositivo, las notas sobreviven.
+async function persistRobust(key, value) {
+  const clean = sanitizeForStorage(value);
+  const json = JSON.stringify(clean);
+  let lfOk = false;
+  let lsOk = false;
+  let detail = "";
+
+  try {
+    await localforage.setItem(key, clean);
+    const readBack = await localforage.getItem(key);
+    lfOk = JSON.stringify(readBack) === json;
+    if (!lfOk) detail = "IndexedDB: guardó pero no coincide al releer";
+  } catch (e) {
+    detail = `IndexedDB: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
+  }
+
+  try {
+    window.localStorage.setItem(key, json);
+    lsOk = window.localStorage.getItem(key) === json;
+    if (!lsOk && !detail) detail = "localStorage: guardó pero no coincide al releer";
+  } catch (e) {
+    if (!detail) detail = `localStorage: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
+  }
+
+  return { ok: lfOk || lsOk, lfOk, lsOk, detail };
+}
+
+// Carga: prueba IndexedDB primero, si no hay nada ahí prueba localStorage
+// (que puede tener datos si IndexedDB es el que está fallando en este
+// dispositivo), y como último recurso la clave vieja de antes de este
+// sistema de doble respaldo.
+async function loadRobust(key, legacyKey) {
+  try {
+    const fromLf = await localforage.getItem(key);
+    if (fromLf && (!Array.isArray(fromLf) || fromLf.length)) return fromLf;
+  } catch (e) {}
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  if (legacyKey) {
+    const legacy = loadLocal(legacyKey, []);
+    if (legacy.length) return legacy;
+  }
+  return [];
+}
+
 function usePersistentNumber(key, initial) {
   const [value, setValue] = useState(() => loadLocal(key, initial));
   useEffect(() => { saveLocal(key, value); }, [value, key]);
@@ -2118,14 +2171,10 @@ export default function App() {
   const [thoughts, setThoughts] = useState([]);
   const [thoughtsLoaded, setThoughtsLoaded] = useState(false);
   useEffect(() => {
-    localforage.getItem("unpaso_thoughts_v2").then((saved) => {
-      if (saved) setThoughts(saved);
-      else {
-        const legacy = loadLocal("unpaso_thoughts", []);
-        if (legacy.length) setThoughts(legacy);
-      }
-      setThoughtsLoaded(true);
-    }).catch((err) => { setThoughtsLoaded(true); reportStorageError(err); });
+    loadRobust("unpaso_thoughts_v2", "unpaso_thoughts")
+      .then((saved) => { if (saved.length) setThoughts(saved); })
+      .catch((err) => reportStorageError(err))
+      .finally(() => setThoughtsLoaded(true));
   }, []);
   const [draft, setDraft] = useState("");
   // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
@@ -2238,14 +2287,10 @@ export default function App() {
   const [notes, setNotes] = useState([]);
   const [notesLoaded, setNotesLoaded] = useState(false);
   useEffect(() => {
-    localforage.getItem("unpaso_notes_v2").then((saved) => {
-      if (saved) setNotes(saved);
-      else {
-        const legacy = loadLocal("unpaso_notes", []);
-        if (legacy.length) setNotes(legacy);
-      }
-      setNotesLoaded(true);
-    }).catch((err) => { setNotesLoaded(true); reportStorageError(err); });
+    loadRobust("unpaso_notes_v2", "unpaso_notes")
+      .then((saved) => { if (saved.length) setNotes(saved); })
+      .catch((err) => reportStorageError(err))
+      .finally(() => setNotesLoaded(true));
   }, []);
 
   // Vacía la papelera sola: notas eliminadas hace más de 30 días se borran
@@ -2568,18 +2613,17 @@ export default function App() {
 
   // --- Guardado local automático ---
   useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
-  // thoughts y notes se guardan en localforage (ver los useEffect de carga arriba);
-  // el "if (loaded)" evita pisar los datos reales con el arreglo vacío inicial
-  // mientras la carga asíncrona todavía no termina. Si el guardado falla de
-  // verdad (no solo tarda), se prende el aviso en pantalla en vez de fallar
-  // en silencio como antes.
+  // thoughts y notes se guardan con doble respaldo (ver persistRobust arriba):
+  // localforage Y localStorage a la vez, con relectura para confirmar que sí
+  // quedó. El "if (loaded)" evita pisar los datos reales con el arreglo
+  // vacío inicial mientras la carga asíncrona todavía no termina.
   useEffect(() => {
     if (!thoughtsLoaded) return;
-    localforage.setItem("unpaso_thoughts_v2", sanitizeForStorage(thoughts)).then(() => setStorageError(null)).catch(reportStorageError);
+    persistRobust("unpaso_thoughts_v2", thoughts).then((r) => setStorageError(r.ok ? null : (r.detail || "no se pudo guardar")));
   }, [thoughts, thoughtsLoaded]);
   useEffect(() => {
     if (!notesLoaded) return;
-    localforage.setItem("unpaso_notes_v2", sanitizeForStorage(notes)).then(() => setStorageError(null)).catch(reportStorageError);
+    persistRobust("unpaso_notes_v2", notes).then((r) => setStorageError(r.ok ? null : (r.detail || "no se pudo guardar")));
   }, [notes, notesLoaded]);
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
@@ -2596,8 +2640,8 @@ export default function App() {
   useEffect(() => {
     const flushNow = () => {
       if (document.hidden) {
-        localforage.setItem("unpaso_notes_v2", sanitizeForStorage(notesRef.current)).catch(reportStorageError);
-        localforage.setItem("unpaso_thoughts_v2", sanitizeForStorage(thoughtsRef.current)).catch(reportStorageError);
+        persistRobust("unpaso_notes_v2", notesRef.current);
+        persistRobust("unpaso_thoughts_v2", thoughtsRef.current);
       }
     };
     document.addEventListener("visibilitychange", flushNow);
