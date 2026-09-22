@@ -47,6 +47,19 @@ function saveLocal(key, value) {
   }
 }
 
+// Limpia cualquier valor "undefined" (u otra cosa no serializable) antes de
+// guardar en IndexedDB. Safari/WebKit truena con DataCloneError si CUALQUIER
+// propiedad, en cualquier parte del objeto, es undefined — pasar todo por
+// JSON.stringify/parse lo elimina de raíz, venga de donde venga, sin tener
+// que perseguir cada lugar del código que pudo haberlo metido por error.
+function sanitizeForStorage(value) {
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch (e) {
+    return value;
+  }
+}
+
 function usePersistentNumber(key, initial) {
   const [value, setValue] = useState(() => loadLocal(key, initial));
   useEffect(() => { saveLocal(key, value); }, [value, key]);
@@ -2153,7 +2166,7 @@ export default function App() {
   const removeAudioNote = (id) => {
     setAudioNotes((prev) => {
       const updated = prev.filter((n) => n.id !== id);
-      localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
+      localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch(() => {});
       return updated;
     });
   };
@@ -2176,7 +2189,7 @@ export default function App() {
           };
           setAudioNotes((prev) => {
             const updated = [nuevaNota, ...prev];
-            localforage.setItem(AUDIO_NOTES_KEY, updated).catch(() => {});
+            localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch(() => {});
             return updated;
           });
         } else {
@@ -2285,10 +2298,10 @@ export default function App() {
 
   const openEditNote = (note) => {
     setEditingNoteId(note.id);
-    setNoteDraftTitle(note.title);
-    setNoteDraftBody(note.body);
-    setNoteDraftColor(note.color);
-    setNoteDraftLabel(note.label);
+    setNoteDraftTitle(note.title || "");
+    setNoteDraftBody(note.body || "");
+    setNoteDraftColor(note.color || "none");
+    setNoteDraftLabel(note.label || "");
     setNoteDraftType(note.type || "texto");
     setNoteDraftItems(note.items || []);
     setNoteDraftPinned(!!note.pinned);
@@ -2562,11 +2575,11 @@ export default function App() {
   // en silencio como antes.
   useEffect(() => {
     if (!thoughtsLoaded) return;
-    localforage.setItem("unpaso_thoughts_v2", thoughts).then(() => setStorageError(null)).catch(reportStorageError);
+    localforage.setItem("unpaso_thoughts_v2", sanitizeForStorage(thoughts)).then(() => setStorageError(null)).catch(reportStorageError);
   }, [thoughts, thoughtsLoaded]);
   useEffect(() => {
     if (!notesLoaded) return;
-    localforage.setItem("unpaso_notes_v2", notes).then(() => setStorageError(null)).catch(reportStorageError);
+    localforage.setItem("unpaso_notes_v2", sanitizeForStorage(notes)).then(() => setStorageError(null)).catch(reportStorageError);
   }, [notes, notesLoaded]);
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
@@ -2583,8 +2596,8 @@ export default function App() {
   useEffect(() => {
     const flushNow = () => {
       if (document.hidden) {
-        localforage.setItem("unpaso_notes_v2", notesRef.current).catch(reportStorageError);
-        localforage.setItem("unpaso_thoughts_v2", thoughtsRef.current).catch(reportStorageError);
+        localforage.setItem("unpaso_notes_v2", sanitizeForStorage(notesRef.current)).catch(reportStorageError);
+        localforage.setItem("unpaso_thoughts_v2", sanitizeForStorage(thoughtsRef.current)).catch(reportStorageError);
       }
     };
     document.addEventListener("visibilitychange", flushNow);
