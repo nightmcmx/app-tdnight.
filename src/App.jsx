@@ -48,69 +48,15 @@ function saveLocal(key, value) {
 }
 
 // Limpia cualquier valor "undefined" (u otra cosa no serializable) antes de
-// guardar en IndexedDB. Safari/WebKit truena con DataCloneError si CUALQUIER
-// propiedad, en cualquier parte del objeto, es undefined — pasar todo por
-// JSON.stringify/parse lo elimina de raíz, venga de donde venga, sin tener
-// que perseguir cada lugar del código que pudo haberlo metido por error.
+// guardar. Pasar todo por JSON.stringify/parse lo elimina de raíz, venga de
+// donde venga, sin tener que perseguir cada lugar del código que pudo
+// haberlo metido por error.
 function sanitizeForStorage(value) {
   try {
     return JSON.parse(JSON.stringify(value));
   } catch (e) {
     return value;
   }
-}
-
-// Guardado con doble respaldo: escribe en localforage (IndexedDB) Y en
-// localStorage al mismo tiempo, y RELEE justo después de escribir para
-// confirmar que de verdad quedó ahí — un guardado que no truena pero
-// tampoco persiste de verdad es un tipo de falla distinto a un error, y así
-// se detecta también. Mientras UNO de los dos sistemas funcione en este
-// dispositivo, las notas sobreviven.
-async function persistRobust(key, value) {
-  const clean = sanitizeForStorage(value);
-  const json = JSON.stringify(clean);
-  let lfOk = false;
-  let lsOk = false;
-  let detail = "";
-
-  try {
-    await localforage.setItem(key, clean);
-    const readBack = await localforage.getItem(key);
-    lfOk = JSON.stringify(readBack) === json;
-    if (!lfOk) detail = "IndexedDB: guardó pero no coincide al releer";
-  } catch (e) {
-    detail = `IndexedDB: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
-  }
-
-  try {
-    window.localStorage.setItem(key, json);
-    lsOk = window.localStorage.getItem(key) === json;
-    if (!lsOk && !detail) detail = "localStorage: guardó pero no coincide al releer";
-  } catch (e) {
-    if (!detail) detail = `localStorage: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
-  }
-
-  return { ok: lfOk || lsOk, lfOk, lsOk, detail };
-}
-
-// Carga: prueba IndexedDB primero, si no hay nada ahí prueba localStorage
-// (que puede tener datos si IndexedDB es el que está fallando en este
-// dispositivo), y como último recurso la clave vieja de antes de este
-// sistema de doble respaldo.
-async function loadRobust(key, legacyKey) {
-  try {
-    const fromLf = await localforage.getItem(key);
-    if (fromLf && (!Array.isArray(fromLf) || fromLf.length)) return fromLf;
-  } catch (e) {}
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {}
-  if (legacyKey) {
-    const legacy = loadLocal(legacyKey, []);
-    if (legacy.length) return legacy;
-  }
-  return [];
 }
 
 function usePersistentNumber(key, initial) {
@@ -2114,28 +2060,6 @@ export default function App() {
   const [greeting] = useState(() => pickRandom(GREETINGS));
   const [dark, setDark] = useState(() => loadLocal("unpaso_dark", false));
 
-  // Si guardar notas/pensamientos en el dispositivo falla de verdad, en vez
-  // de fallar en silencio (como antes) se muestra el error real y cuánto
-  // espacio de almacenamiento queda — la sospecha principal es que se llenó
-  // por los audios guardados, y esto lo confirma o lo descarta con datos.
-  const [storageError, setStorageError] = useState(null);
-  const reportStorageError = (err) => {
-    const base = err?.name ? `${err.name}${err.message ? ": " + err.message : ""}` : String(err || "error desconocido");
-    if (navigator.storage && navigator.storage.estimate) {
-      navigator.storage.estimate().then(({ usage, quota }) => {
-        if (usage != null && quota != null) {
-          const usageMb = (usage / 1024 / 1024).toFixed(1);
-          const quotaMb = (quota / 1024 / 1024).toFixed(1);
-          setStorageError(`${base} — espacio usado: ${usageMb} MB de ${quotaMb} MB`);
-        } else {
-          setStorageError(base);
-        }
-      }).catch(() => setStorageError(base));
-    } else {
-      setStorageError(base);
-    }
-  };
-
   const dailyStored = loadLocal("unpaso_daily", null);
   const dailyValid = dailyStored && dailyStored.date === todayKey();
 
@@ -2163,18 +2087,34 @@ export default function App() {
   const shuffleStep = () => advanceStep();
 
   // --- Captura rápida ---
-  // Guardado en localforage (IndexedDB) en vez de localStorage: en algunos
-  // celulares localStorage se puede vaciar al cerrar la app por completo;
-  // IndexedDB es el mismo almacenamiento que ya usan los audios y es más
-  // confiable. Si detecta datos viejos guardados con el sistema anterior,
-  // los migra una sola vez para no perder nada.
-  const [thoughts, setThoughts] = useState([]);
-  const [thoughtsLoaded, setThoughtsLoaded] = useState(false);
+  // Mismo sistema que el modo oscuro (localStorage síncrono) — confirmado
+  // que sí sobrevive cerrar la app por completo en este dispositivo. Los
+  // intentos anteriores con IndexedDB no persistían de forma confiable, así
+  // que se abandonaron a favor de lo simple y ya probado.
+  const [thoughts, setThoughts] = useState(() => loadLocal("unpaso_thoughts_simple", []));
+  useEffect(() => { saveLocal("unpaso_thoughts_simple", sanitizeForStorage(thoughts)); }, [thoughts]);
+  // Migración única en segundo plano: recupera datos que hayan quedado en
+  // cualquiera de los sistemas anteriores, sin bloquear ni repetirse.
   useEffect(() => {
-    loadRobust("unpaso_thoughts_v2", "unpaso_thoughts")
-      .then((saved) => { if (saved.length) setThoughts(saved); })
-      .catch((err) => reportStorageError(err))
-      .finally(() => setThoughtsLoaded(true));
+    if (loadLocal("unpaso_thoughts_simple", []).length > 0) return;
+    if (loadLocal("unpaso_thoughts_migrated", false)) return;
+    (async () => {
+      let recovered = [];
+      try {
+        const fromLf = await localforage.getItem("unpaso_thoughts_v2");
+        if (fromLf && fromLf.length) recovered = fromLf;
+      } catch (e) {}
+      if (!recovered.length) {
+        const fromOldLs = loadLocal("unpaso_thoughts_v2", []);
+        if (fromOldLs.length) recovered = fromOldLs;
+      }
+      if (!recovered.length) {
+        const legacy = loadLocal("unpaso_thoughts", []);
+        if (legacy.length) recovered = legacy;
+      }
+      if (recovered.length) setThoughts((current) => (current.length ? current : recovered));
+      saveLocal("unpaso_thoughts_migrated", true);
+    })();
   }, []);
   const [draft, setDraft] = useState("");
   // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
@@ -2284,25 +2224,43 @@ export default function App() {
   };
 
   // --- Notas ---
-  const [notes, setNotes] = useState([]);
-  const [notesLoaded, setNotesLoaded] = useState(false);
+  // Mismo sistema que el modo oscuro (localStorage síncrono) — confirmado
+  // que sí sobrevive cerrar la app por completo en este dispositivo.
+  const [notes, setNotes] = useState(() => loadLocal("unpaso_notes_simple", []));
+  useEffect(() => { saveLocal("unpaso_notes_simple", sanitizeForStorage(notes)); }, [notes]);
+  // Migración única en segundo plano: recupera datos que hayan quedado en
+  // cualquiera de los sistemas anteriores, sin bloquear ni repetirse.
   useEffect(() => {
-    loadRobust("unpaso_notes_v2", "unpaso_notes")
-      .then((saved) => { if (saved.length) setNotes(saved); })
-      .catch((err) => reportStorageError(err))
-      .finally(() => setNotesLoaded(true));
+    if (loadLocal("unpaso_notes_simple", []).length > 0) return;
+    if (loadLocal("unpaso_notes_migrated", false)) return;
+    (async () => {
+      let recovered = [];
+      try {
+        const fromLf = await localforage.getItem("unpaso_notes_v2");
+        if (fromLf && fromLf.length) recovered = fromLf;
+      } catch (e) {}
+      if (!recovered.length) {
+        const fromOldLs = loadLocal("unpaso_notes_v2", []);
+        if (fromOldLs.length) recovered = fromOldLs;
+      }
+      if (!recovered.length) {
+        const legacy = loadLocal("unpaso_notes", []);
+        if (legacy.length) recovered = legacy;
+      }
+      if (recovered.length) setNotes((current) => (current.length ? current : recovered));
+      saveLocal("unpaso_notes_migrated", true);
+    })();
   }, []);
 
   // Vacía la papelera sola: notas eliminadas hace más de 30 días se borran
   // para siempre. Se revisa una vez por apertura de la app.
   useEffect(() => {
-    if (!notesLoaded) return;
     const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
     setNotes((ns) => {
       const cleaned = ns.filter((n) => !n.trashedAt || Date.now() - n.trashedAt < THIRTY_DAYS_MS);
       return cleaned.length === ns.length ? ns : cleaned;
     });
-  }, [notesLoaded]);
+  }, []);
   const [notesSubTab, setNotesSubTab] = useState("capturado");
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState(null);
@@ -2612,19 +2570,9 @@ export default function App() {
   }, []);
 
   // --- Guardado local automático ---
+  // thoughts y notes ya se guardan junto a su declaración de estado, arriba
+  // (mismo patrón síncrono que dark).
   useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
-  // thoughts y notes se guardan con doble respaldo (ver persistRobust arriba):
-  // localforage Y localStorage a la vez, con relectura para confirmar que sí
-  // quedó. El "if (loaded)" evita pisar los datos reales con el arreglo
-  // vacío inicial mientras la carga asíncrona todavía no termina.
-  useEffect(() => {
-    if (!thoughtsLoaded) return;
-    persistRobust("unpaso_thoughts_v2", thoughts).then((r) => setStorageError(r.ok ? null : (r.detail || "no se pudo guardar")));
-  }, [thoughts, thoughtsLoaded]);
-  useEffect(() => {
-    if (!notesLoaded) return;
-    persistRobust("unpaso_notes_v2", notes).then((r) => setStorageError(r.ok ? null : (r.detail || "no se pudo guardar")));
-  }, [notes, notesLoaded]);
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
   }, [completedToday, focusMinutesToday]);
@@ -2640,8 +2588,8 @@ export default function App() {
   useEffect(() => {
     const flushNow = () => {
       if (document.hidden) {
-        persistRobust("unpaso_notes_v2", notesRef.current);
-        persistRobust("unpaso_thoughts_v2", thoughtsRef.current);
+        saveLocal("unpaso_notes_simple", sanitizeForStorage(notesRef.current));
+        saveLocal("unpaso_thoughts_simple", sanitizeForStorage(thoughtsRef.current));
       }
     };
     document.addEventListener("visibilitychange", flushNow);
@@ -2727,22 +2675,6 @@ export default function App() {
           z-index: 6;
           transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
         }
-
-        .storage-warning {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          flex-shrink: 0;
-          background: var(--coral);
-          color: white;
-          font-family: 'Sora', sans-serif;
-          font-size: 11.5px;
-          font-weight: 600;
-          line-height: 1.4;
-          padding: 8px max(48px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-          padding-top: max(8px, env(safe-area-inset-top));
-        }
-        .storage-warning svg { flex-shrink: 0; }
 
         .screen {
           flex: 1;
@@ -3115,13 +3047,6 @@ export default function App() {
         <button className="theme-toggle" onClick={() => setDark((d) => !d)} aria-label="Cambiar a modo claro u oscuro">
           {dark ? <Sun size={16} /> : <Moon size={16} />}
         </button>
-
-        {storageError && (
-          <div className="storage-warning">
-            <AlertTriangle size={14} />
-            <span>No se pudo guardar. {storageError}</span>
-          </div>
-        )}
 
         <div className="screen">
           {tab === "inicio" && (
