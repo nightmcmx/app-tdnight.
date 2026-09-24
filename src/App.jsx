@@ -12,7 +12,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-19.1";
+const APP_VERSION = "2026-09-20-DEBUG-1";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
