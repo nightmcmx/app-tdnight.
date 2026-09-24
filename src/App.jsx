@@ -2382,6 +2382,36 @@ export default function App() {
   const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
   const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)));
 
+  // Botón de diagnóstico: lee DIRECTO del almacenamiento del teléfono (no de
+  // lo que hay en memoria/pantalla) para saber si algo realmente llegó a
+  // guardarse ahí, sin adivinar. Úsalo justo después de escribir una nota
+  // (debe coincidir con lo que ves en pantalla) y otra vez después de cerrar
+  // y volver a abrir la app (para ver si sigue ahí o no).
+  const [storageCheck, setStorageCheck] = useState(null);
+  const checkStorageNow = () => {
+    let raw = null;
+    let readError = "";
+    try {
+      raw = window.localStorage.getItem("unpaso_notes_simple");
+    } catch (e) {
+      readError = `${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
+    }
+    if (readError) {
+      setStorageCheck(`❌ No se pudo ni leer el almacenamiento: ${readError}`);
+      return;
+    }
+    if (raw === null) {
+      setStorageCheck(`⚠️ No hay NADA guardado en el dispositivo todavía (localStorage está vacío para esta clave). En pantalla ahora mismo hay ${notes.length} nota(s).`);
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      setStorageCheck(`✅ En el dispositivo ahora mismo hay ${parsed.length} nota(s) guardada(s). En pantalla hay ${notes.length}. (${parsed.length === notes.length ? "coinciden" : "NO coinciden"})`);
+    } catch (e) {
+      setStorageCheck(`❌ Hay algo guardado pero está corrupto y no se puede leer: ${e?.message || e}`);
+    }
+  };
+
   // Marcar/desmarcar un ítem de checklist directo desde la tarjeta, sin abrir el editor.
   const toggleNoteItemDone = (noteId, itemId) => {
     setNotes((ns) => ns.map((n) => (n.id === noteId
@@ -3204,6 +3234,9 @@ export default function App() {
                 !noteEditorOpen ? (
                   <>
                     <button className="new-note-btn" onClick={openNewNote}><Plus size={16} /> Nueva nota</button>
+
+                    <button className="filter-chip" style={{ marginBottom: 10 }} onClick={checkStorageNow}>🔍 Verificar guardado ahora</button>
+                    {storageCheck && <p className="empty-state" style={{ textAlign: "left" }}>{storageCheck}</p>}
 
                     <div className="notes-toolbar">
                       <div className="search-box">
