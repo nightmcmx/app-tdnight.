@@ -12,7 +12,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-20-DEBUG-1";
+const APP_VERSION = "2026-09-24-FIX-1";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -43,7 +43,11 @@ function saveLocal(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch (e) {
-    // almacenamiento no disponible; la app sigue funcionando en memoria
+    // Antes esto se tragaba el error por completo en silencio, lo cual
+    // hizo casi imposible encontrar el bug real de guardado de notas.
+    // Ahora al menos queda un rastro en la consola (útil si algún día se
+    // conecta Safari Web Inspector al iPhone para depurar algo así).
+    console.error(`No se pudo guardar "${key}" en localStorage:`, e);
   }
 }
 
@@ -2326,6 +2330,13 @@ export default function App() {
   };
 
   const saveNote = (extra = {}) => {
+    // Red de seguridad: si algún botón llegara a pasar el evento de clic
+    // (u otro objeto que no sea de datos simples) como "extra", aquí se
+    // descarta en vez de dejarlo colarse dentro de la nota. Un evento de
+    // React trae referencias circulares al DOM, y JSON.stringify truena
+    // con eso — eso es justo lo que rompía el guardado de TODAS las notas
+    // en silencio, sin ningún error visible.
+    const safeExtra = (extra && typeof extra === "object" && !("nativeEvent" in extra) && !("target" in extra) && !("currentTarget" in extra)) ? extra : {};
     const cleanItems = noteDraftItems.map((it) => ({ ...it, text: it.text.trim() })).filter((it) => it.text);
     const isEmpty = !noteDraftTitle.trim() && (noteDraftType === "checklist" ? cleanItems.length === 0 : !noteDraftBody.trim());
     if (isEmpty) { closeNoteEditor(); return; }
@@ -2338,14 +2349,14 @@ export default function App() {
       setNotes((ns) => ns.map((n) => (n.id === editingNoteId
         ? {
           ...n, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor, label: noteDraftLabel.trim(),
-          type: noteDraftType, items: cleanItems, pinned: noteDraftPinned, updatedAt: Date.now(), ...musicFields, ...extra,
+          type: noteDraftType, items: cleanItems, pinned: noteDraftPinned, updatedAt: Date.now(), ...musicFields, ...safeExtra,
         }
         : n)));
     } else {
       setNotes((ns) => [{
         id: Date.now(), title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor,
         label: noteDraftLabel.trim(), pinned: noteDraftPinned, archived: false, type: noteDraftType, items: cleanItems,
-        createdAt: Date.now(), updatedAt: Date.now(), ...musicFields, ...extra,
+        createdAt: Date.now(), updatedAt: Date.now(), ...musicFields, ...safeExtra,
       }, ...ns]);
     }
     closeNoteEditor();
@@ -3174,6 +3185,8 @@ export default function App() {
                   <span className="shortcut-sub">ingresos y gastos</span>
                 </button>
               </div>
+
+              <p className="build-tag">TDNight · build {APP_VERSION}</p>
             </>
           )}
 
@@ -3318,7 +3331,7 @@ export default function App() {
                 ) : (
                   <div className="keep-editor" style={{ background: noteColorHex(noteDraftColor, dark) || "var(--surface)" }}>
                     <div className="keep-topbar">
-                      <button onClick={saveNote} aria-label="Guardar y cerrar"><ArrowLeft size={19} /></button>
+                      <button onClick={() => saveNote()} aria-label="Guardar y cerrar"><ArrowLeft size={19} /></button>
                       <button className={`pin-btn ${noteDraftPinned ? "active" : ""}`} onClick={() => setNoteDraftPinned((p) => !p)} aria-label="Fijar">
                         <Pin size={18} fill={noteDraftPinned ? "currentColor" : "none"} />
                       </button>
