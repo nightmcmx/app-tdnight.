@@ -8,11 +8,12 @@ import {
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
   Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle, Maximize2,
+  ChevronDown, ChevronUp,
 } from "lucide-react";
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-25-FOCUS-1";
+const APP_VERSION = "2026-09-25-FOCUS-2";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -2279,7 +2280,7 @@ export default function App() {
   const [noteDraftTempo, setNoteDraftTempo] = useState("");
   const [noteDraftBeatRef, setNoteDraftBeatRef] = useState("");
   const [noteReadMode, setNoteReadMode] = useState(false);
-  const [noteBodyFocused, setNoteBodyFocused] = useState(false);
+  const [noteMoreOpen, setNoteMoreOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState("todas");
   const [noteSearch, setNoteSearch] = useState("");
   const [noteViewMode, setNoteViewMode] = useState("grid"); // "grid" | "lista"
@@ -2301,7 +2302,7 @@ export default function App() {
     setNoteDraftTempo("");
     setNoteDraftBeatRef("");
     setNoteReadMode(false);
-    setNoteBodyFocused(false);
+    setNoteMoreOpen(false);
     setNoteEditorOpen(true);
   };
 
@@ -2318,7 +2319,7 @@ export default function App() {
     setNoteDraftTempo(note.tempo || "");
     setNoteDraftBeatRef(note.beatRef || "");
     setNoteReadMode(false);
-    setNoteBodyFocused(false);
+    setNoteMoreOpen(false);
     setNoteEditorOpen(true);
   };
 
@@ -2328,7 +2329,7 @@ export default function App() {
       SpeechRecognition.stop().catch(() => {});
     }
     setNoteReadMode(false);
-    setNoteBodyFocused(false);
+    setNoteMoreOpen(false);
     setNoteEditorOpen(false);
     setEditingNoteId(null);
   };
@@ -2970,7 +2971,8 @@ export default function App() {
         .keep-body-row { display: flex; align-items: flex-start; gap: 8px; }
         .keep-body-input { flex: 1; border: none; background: transparent; outline: none; resize: vertical; font-family: 'Sora', sans-serif; font-size: 15px; line-height: 1.5; color: var(--ink); padding: 0; min-height: 90px; }
         .keep-body-input::placeholder { color: var(--ink-soft); opacity: 0.75; }
-        .keep-focus-hint { font-size: 11px; color: var(--ink-soft); opacity: 0.6; margin: -2px 0 0; animation: fadeIn 0.2s ease; }
+        .keep-more-toggle { display: flex; align-items: center; gap: 8px; align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-family: 'Sora', sans-serif; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
+        .keep-more-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); flex-shrink: 0; }
 
         .keep-checklist-editor { display: flex; flex-direction: column; gap: 2px; }
         .keep-checklist-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
@@ -3356,8 +3358,6 @@ export default function App() {
                           placeholder="Escribe tu nota…"
                           value={noteDraftBody}
                           onChange={(e) => setNoteDraftBody(e.target.value)}
-                          onFocus={() => setNoteBodyFocused(true)}
-                          onBlur={() => setNoteBodyFocused(false)}
                           rows={5}
                         />
                         {micSupported && (
@@ -3384,81 +3384,88 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Mientras escribes, colores/categoría/(datos de canción si aplica) se
-                        esconden para dejar más espacio de lectura — reaparecen al tocar
-                        fuera del cuadro de texto. */}
-                    {noteBodyFocused && (
-                      <p className="keep-focus-hint">
-                        Toca fuera del texto para ver colores y categoría{noteDraftLabel === "Canciones" ? " y los datos de la canción" : ""}
-                      </p>
-                    )}
+                    {/* Colores, categoría y (si aplica) los datos de la canción quedan
+                        escondidos detrás de este botón por default, para que el editor
+                        se vea ligero tanto si estás escribiendo como si no. */}
+                    <button
+                      className="keep-more-toggle"
+                      onClick={() => setNoteMoreOpen((v) => !v)}
+                      aria-label="Mostrar u ocultar colores y categoría"
+                    >
+                      <span
+                        className="keep-more-swatch"
+                        style={{ background: noteColorHex(noteDraftColor, dark) || "var(--paper)" }}
+                      />
+                      <span>Colores y categoría{noteDraftLabel ? ` · ${noteDraftLabel}` : ""}</span>
+                      {noteMoreOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </button>
 
-                    {!noteBodyFocused && (
-                      <div className="swatch-row" style={{ animation: "fadeIn 0.2s ease" }}>
-                        {NOTE_COLOR_OPTIONS.map((c) => (
-                          <button
-                            key={c}
-                            className={`swatch ${noteDraftColor === c ? "selected" : ""}`}
-                            style={{ background: noteColorHex(c, dark) || "var(--paper)" }}
-                            onClick={() => setNoteDraftColor(c)}
-                            aria-label={c}
-                          />
-                        ))}
-                      </div>
-                    )}
-
-                    {!noteBodyFocused && (
-                      <div className="filter-row" style={{ marginBottom: 0, animation: "fadeIn 0.2s ease" }}>
-                        {NOTE_CATEGORIES.map((cat) => (
-                          <button
-                            key={cat}
-                            className={`filter-chip ${noteDraftLabel === cat ? "active" : ""}`}
-                            onClick={() => setNoteDraftLabel(noteDraftLabel === cat ? "" : cat)}
-                          >
-                            {cat}
-                          </button>
-                        ))}
-                        <input
-                          className="keep-custom-label-input"
-                          placeholder="Otra etiqueta…"
-                          value={NOTE_CATEGORIES.includes(noteDraftLabel) ? "" : noteDraftLabel}
-                          onChange={(e) => setNoteDraftLabel(e.target.value)}
-                        />
-                      </div>
-                    )}
-
-                    {noteDraftLabel === "Canciones" && !noteBodyFocused && (
-                      <div className="keep-music-fields" style={{ animation: "fadeIn 0.2s ease" }}>
-                        <div className="keep-music-row">
-                          <div className="keep-music-box">
-                            <span className="keep-music-label">Escala</span>
-                            <input
-                              className="keep-music-input"
-                              placeholder="ej. Do menor"
-                              value={noteDraftEscala}
-                              onChange={(e) => setNoteDraftEscala(e.target.value)}
+                    {noteMoreOpen && (
+                      <>
+                        <div className="swatch-row">
+                          {NOTE_COLOR_OPTIONS.map((c) => (
+                            <button
+                              key={c}
+                              className={`swatch ${noteDraftColor === c ? "selected" : ""}`}
+                              style={{ background: noteColorHex(c, dark) || "var(--paper)" }}
+                              onClick={() => setNoteDraftColor(c)}
+                              aria-label={c}
                             />
-                          </div>
-                          <div className="keep-music-box">
-                            <span className="keep-music-label">Tempo</span>
-                            <input
-                              className="keep-music-input"
-                              placeholder="ej. 128 BPM"
-                              value={noteDraftTempo}
-                              onChange={(e) => setNoteDraftTempo(e.target.value)}
-                            />
-                          </div>
+                          ))}
                         </div>
-                        <div className="keep-music-box">
-                          <span className="keep-music-label">Beat de referencia</span>
+
+                        <div className="filter-row" style={{ marginBottom: 0 }}>
+                          {NOTE_CATEGORIES.map((cat) => (
+                            <button
+                              key={cat}
+                              className={`filter-chip ${noteDraftLabel === cat ? "active" : ""}`}
+                              onClick={() => setNoteDraftLabel(noteDraftLabel === cat ? "" : cat)}
+                            >
+                              {cat}
+                            </button>
+                          ))}
                           <input
-                            className="keep-music-input"
-                            placeholder="Nombre, artista o link"
-                            value={noteDraftBeatRef}
-                            onChange={(e) => setNoteDraftBeatRef(e.target.value)}
+                            className="keep-custom-label-input"
+                            placeholder="Otra etiqueta…"
+                            value={NOTE_CATEGORIES.includes(noteDraftLabel) ? "" : noteDraftLabel}
+                            onChange={(e) => setNoteDraftLabel(e.target.value)}
                           />
                         </div>
-                      </div>
+
+                        {noteDraftLabel === "Canciones" && (
+                          <div className="keep-music-fields">
+                            <div className="keep-music-row">
+                              <div className="keep-music-box">
+                                <span className="keep-music-label">Escala</span>
+                                <input
+                                  className="keep-music-input"
+                                  placeholder="ej. Do menor"
+                                  value={noteDraftEscala}
+                                  onChange={(e) => setNoteDraftEscala(e.target.value)}
+                                />
+                              </div>
+                              <div className="keep-music-box">
+                                <span className="keep-music-label">Tempo</span>
+                                <input
+                                  className="keep-music-input"
+                                  placeholder="ej. 128 BPM"
+                                  value={noteDraftTempo}
+                                  onChange={(e) => setNoteDraftTempo(e.target.value)}
+                                />
+                              </div>
+                            </div>
+                            <div className="keep-music-box">
+                              <span className="keep-music-label">Beat de referencia</span>
+                              <input
+                                className="keep-music-input"
+                                placeholder="Nombre, artista o link"
+                                value={noteDraftBeatRef}
+                                onChange={(e) => setNoteDraftBeatRef(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </>
                     )}
 
                     <div className="keep-toolbar">
