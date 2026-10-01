@@ -65,27 +65,6 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Un Paso usa reconocimiento de voz para transcribir tus notas.</string>
 
-    <!-- Ciclo de vida de Scene (lo usa SceneDelegate.swift) -->
-    <key>UIApplicationSceneManifest</key>
-    <dict>
-        <key>UIApplicationSupportsMultipleScenes</key>
-        <false/>
-        <key>UISceneConfigurations</key>
-        <dict>
-            <key>UIWindowSceneSessionRoleApplication</key>
-            <array>
-                <dict>
-                    <key>UISceneConfigurationName</key>
-                    <string>Default Configuration</string>
-                    <key>UISceneDelegateClassName</key>
-                    <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-                    <key>UISceneStoryboardFile</key>
-                    <string>Main</string>
-                </dict>
-            </array>
-        </dict>
-    </dict>
-
     <!-- Quick Actions (mantener presionado el ícono) -->
     <key>UIApplicationShortcutItems</key>
     <array>
