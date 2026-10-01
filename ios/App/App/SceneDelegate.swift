@@ -11,8 +11,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.rootViewController = CAPBridgeViewController()
         window?.makeKeyAndVisible()
 
-        SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
-
         // Quick Action que abrió la app desde CERO (la app estaba totalmente cerrada).
         // Se espera un momento a que el WebView termine de cargar y el listener de
         // JS (window.addEventListener("tdnight-shortcut", ...)) ya esté registrado
@@ -39,13 +37,5 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let key = type.components(separatedBy: ".").last ?? type
         let js = "window.dispatchEvent(new CustomEvent('tdnight-shortcut', { detail: '\(key)' }));"
         webView.evaluateJavaScript(js, completionHandler: nil)
-    }
-
-    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
-    }
-
-    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
-        SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 }
