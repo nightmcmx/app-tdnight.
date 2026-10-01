@@ -13,7 +13,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-25-FOCUS-2";
+const APP_VERSION = "2026-09-29-FIXES-1";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1973,7 +1973,10 @@ function FinanzasTab({ onBack }) {
 async function scheduleAllNotifications() {
   try {
     const perm = await LocalNotifications.requestPermissions();
-    if (perm.display !== "granted") return;
+    if (perm.display !== "granted") {
+      console.warn("Notificaciones no programadas: permiso no concedido (", perm.display, ")");
+      return;
+    }
 
     const pending = await LocalNotifications.getPending();
     if (pending.notifications.length > 0) {
@@ -2052,7 +2055,9 @@ async function scheduleAllNotifications() {
       await LocalNotifications.schedule({ notifications });
     }
   } catch (e) {
-    // El plugin de notificaciones no está disponible en este entorno (ej. navegador de escritorio)
+    // El plugin de notificaciones no está disponible en este entorno (ej. navegador de escritorio),
+    // o algo falló al programarlas — ahora al menos queda un rastro en la consola.
+    console.error("No se pudieron programar las notificaciones:", e);
   }
 }
 
@@ -2145,7 +2150,7 @@ export default function App() {
   useEffect(() => {
     localforage.getItem(AUDIO_NOTES_KEY).then((saved) => {
       if (saved) setAudioNotes(saved);
-    }).catch(() => {});
+    }).catch((e) => console.error("No se pudieron cargar los audios guardados:", e));
   }, []);
 
   const saveThought = () => {
@@ -2160,7 +2165,7 @@ export default function App() {
   const removeAudioNote = (id) => {
     setAudioNotes((prev) => {
       const updated = prev.filter((n) => n.id !== id);
-      localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch(() => {});
+      localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch((e) => console.error("No se pudo actualizar el almacenamiento de audios:", e));
       return updated;
     });
   };
@@ -2183,7 +2188,7 @@ export default function App() {
           };
           setAudioNotes((prev) => {
             const updated = [nuevaNota, ...prev];
-            localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch(() => {});
+            localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch((e) => console.error("No se pudo guardar el audio en el dispositivo:", e));
             return updated;
           });
         } else {
@@ -2404,6 +2409,7 @@ export default function App() {
   // (debe coincidir con lo que ves en pantalla) y otra vez después de cerrar
   // y volver a abrir la app (para ver si sigue ahí o no).
   const [storageCheck, setStorageCheck] = useState(null);
+  const [audioStorageCheck, setAudioStorageCheck] = useState(null);
   const checkStorageNow = () => {
     let raw = null;
     let readError = "";
@@ -2425,6 +2431,20 @@ export default function App() {
       setStorageCheck(`✅ En el dispositivo ahora mismo hay ${parsed.length} nota(s) guardada(s). En pantalla hay ${notes.length}. (${parsed.length === notes.length ? "coinciden" : "NO coinciden"})`);
     } catch (e) {
       setStorageCheck(`❌ Hay algo guardado pero está corrupto y no se puede leer: ${e?.message || e}`);
+    }
+  };
+
+  // Mismo tipo de diagnóstico que el de notas, pero para los audios de Captura
+  // (guardados en IndexedDB vía localforage, nunca antes verificado en el
+  // dispositivo). Como el usuario no tiene Mac para conectar Safari Web
+  // Inspector, esto es la única forma práctica de ver qué hay realmente ahí.
+  const checkAudioStorageNow = async () => {
+    try {
+      const saved = await localforage.getItem(AUDIO_NOTES_KEY);
+      const count = Array.isArray(saved) ? saved.length : 0;
+      setAudioStorageCheck(`✅ En el dispositivo ahora mismo hay ${count} audio(s) guardado(s). En pantalla hay ${audioNotes.length}. (${count === audioNotes.length ? "coinciden" : "NO coinciden"})`);
+    } catch (e) {
+      setAudioStorageCheck(`❌ No se pudo leer el almacenamiento de audios: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
     }
   };
 
@@ -2604,7 +2624,7 @@ export default function App() {
   const activeGame = GAMES.find((g) => g.id === gameView);
 
   // --- Notificaciones locales ---
-  useEffect(() => { scheduleAllNotifications(); }, []);
+  useEffect(() => { scheduleAllNotifications(); }, [meds, mealTimes, projects, tasks]);
 
   // --- Quick Actions de iOS (mantener presionado el ícono) ---
   // El lado nativo (SceneDelegate) despacha este evento con el nombre de la
@@ -3525,7 +3545,9 @@ export default function App() {
                 <button className="icon-btn send" onClick={saveThought} aria-label="Guardar"><Send size={16} /></button>
               </div>
               {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
-              {micSupported && <div style={{ marginBottom: 20 }} />}
+
+              <button className="filter-chip" style={{ marginBottom: 20 }} onClick={checkAudioStorageNow}>🔍 Verificar guardado de audios</button>
+              {audioStorageCheck && <p className="empty-state" style={{ textAlign: "left", marginBottom: 20 }}>{audioStorageCheck}</p>}
 
               <div className="thought-list">
                 {thoughts.length === 0 && audioNotes.length === 0 && (
