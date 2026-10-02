@@ -5,9 +5,56 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>mi-app-tdah</title>
+    <style>
+      #boot-error {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: #1a0000;
+        color: #ffb4b4;
+        font-family: -apple-system, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        padding: 24px;
+        padding-top: 60px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow: auto;
+        z-index: 999999;
+      }
+    </style>
+    <script>
+      // Red de seguridad: si algo truena en JavaScript antes de que React
+      // logre dibujar la pantalla, esto lo muestra EN LA PANTALLA en vez de
+      // dejarla en negro sin explicación — como no hay forma de conectar
+      // Safari Web Inspector sin una Mac, esta es la única manera de ver
+      // qué está pasando realmente.
+      function showBootError(title, detail) {
+        var el = document.getElementById("boot-error");
+        if (!el) return;
+        el.style.display = "block";
+        el.textContent = title + "\n\n" + detail;
+      }
+      window.addEventListener("error", function (e) {
+        showBootError(
+          "⚠️ Error de JavaScript al cargar:",
+          (e.message || "(sin mensaje)") + "\n" +
+          (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "") +
+          (e.error && e.error.stack ? "\n\n" + e.error.stack : "")
+        );
+      });
+      window.addEventListener("unhandledrejection", function (e) {
+        var reason = e.reason;
+        showBootError(
+          "⚠️ Promesa rechazada sin manejar:",
+          (reason && reason.stack) ? reason.stack : String(reason)
+        );
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot-error"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
