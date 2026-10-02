@@ -13,7 +13,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-30-FIXES-2";
+const APP_VERSION = "2026-10-02-FIXES-3";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -2414,6 +2414,7 @@ export default function App() {
   // y volver a abrir la app (para ver si sigue ahí o no).
   const [storageCheck, setStorageCheck] = useState(null);
   const [audioStorageCheck, setAudioStorageCheck] = useState(null);
+  const [thoughtsStorageCheck, setThoughtsStorageCheck] = useState(null);
   const checkStorageNow = () => {
     let raw = null;
     let readError = "";
@@ -2449,6 +2450,31 @@ export default function App() {
       setAudioStorageCheck(`✅ En el dispositivo ahora mismo hay ${count} audio(s) guardado(s). En pantalla hay ${audioNotes.length}. (${count === audioNotes.length ? "coinciden" : "NO coinciden"})`);
     } catch (e) {
       setAudioStorageCheck(`❌ No se pudo leer el almacenamiento de audios: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
+    }
+  };
+
+  // Mismo diagnóstico que el de notas, pero para las notas rápidas de Captura.
+  const checkThoughtsStorageNow = () => {
+    let raw = null;
+    let readError = "";
+    try {
+      raw = window.localStorage.getItem("unpaso_thoughts_simple");
+    } catch (e) {
+      readError = `${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
+    }
+    if (readError) {
+      setThoughtsStorageCheck(`❌ No se pudo ni leer el almacenamiento: ${readError}`);
+      return;
+    }
+    if (raw === null) {
+      setThoughtsStorageCheck(`⚠️ No hay NADA guardado en el dispositivo todavía. En pantalla hay ${thoughts.length} nota(s) rápida(s).`);
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      setThoughtsStorageCheck(`✅ En el dispositivo hay ${parsed.length} nota(s) rápida(s) guardada(s). En pantalla hay ${thoughts.length}. (${parsed.length === thoughts.length ? "coinciden" : "NO coinciden"})`);
+    } catch (e) {
+      setThoughtsStorageCheck(`❌ Hay algo guardado pero está corrupto: ${e?.message || e}`);
     }
   };
 
@@ -3549,6 +3575,9 @@ export default function App() {
                 <button className="icon-btn send" onClick={saveThought} aria-label="Guardar"><Send size={16} /></button>
               </div>
               {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
+
+              <button className="filter-chip" style={{ marginBottom: 10 }} onClick={checkThoughtsStorageNow}>🔍 Verificar guardado de notas rápidas</button>
+              {thoughtsStorageCheck && <p className="empty-state" style={{ textAlign: "left", marginBottom: 10 }}>{thoughtsStorageCheck}</p>}
 
               <button className="filter-chip" style={{ marginBottom: 20 }} onClick={checkAudioStorageNow}>🔍 Verificar guardado de audios</button>
               {audioStorageCheck && <p className="empty-state" style={{ textAlign: "left", marginBottom: 20 }}>{audioStorageCheck}</p>}
