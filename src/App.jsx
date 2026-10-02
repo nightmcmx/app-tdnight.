@@ -13,7 +13,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-09-29-FIXES-1";
+const APP_VERSION = "2026-09-30-FIXES-2";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1361,6 +1361,7 @@ function progressInfo(dateStr) {
 function MusicaTab({ onBack }) {
   const [projects, setProjects] = useState(() => loadLocal("unpaso_music_projects", []));
   useEffect(() => { saveLocal("unpaso_music_projects", projects); }, [projects]);
+  useEffect(() => { scheduleAllNotifications(); }, [projects]);
 
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
@@ -1422,6 +1423,7 @@ function MusicaTab({ onBack }) {
 function UniversidadTab({ onBack }) {
   const [tasks, setTasks] = useState(() => loadLocal("unpaso_uni_tasks", []));
   useEffect(() => { saveLocal("unpaso_uni_tasks", tasks); }, [tasks]);
+  useEffect(() => { scheduleAllNotifications(); }, [tasks]);
 
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
@@ -1493,6 +1495,7 @@ function UniversidadTab({ onBack }) {
 function MedicamentosPanel() {
   const [meds, setMeds] = useState(() => loadLocal("unpaso_medications", []));
   useEffect(() => { saveLocal("unpaso_medications", meds); }, [meds]);
+  useEffect(() => { scheduleAllNotifications(); }, [meds]);
   const [medLog, setMedLog] = useState(() => loadLocal("unpaso_med_log", {}));
   useEffect(() => { saveLocal("unpaso_med_log", medLog); }, [medLog]);
 
@@ -1551,6 +1554,7 @@ const MEAL_LABELS = { desayuno: "Desayuno", comida: "Comida", cena: "Cena" };
 function ComidasPanel() {
   const [mealTimes, setMealTimes] = useState(() => loadLocal("unpaso_meal_times", DEFAULT_MEAL_TIMES));
   useEffect(() => { saveLocal("unpaso_meal_times", mealTimes); }, [mealTimes]);
+  useEffect(() => { scheduleAllNotifications(); }, [mealTimes]);
   const [mealLog, setMealLog] = useState(() => loadLocal("unpaso_meal_log", {}));
   useEffect(() => { saveLocal("unpaso_meal_log", mealLog); }, [mealLog]);
 
@@ -2624,7 +2628,7 @@ export default function App() {
   const activeGame = GAMES.find((g) => g.id === gameView);
 
   // --- Notificaciones locales ---
-  useEffect(() => { scheduleAllNotifications(); }, [meds, mealTimes, projects, tasks]);
+  useEffect(() => { scheduleAllNotifications(); }, []);
 
   // --- Quick Actions de iOS (mantener presionado el ícono) ---
   // El lado nativo (SceneDelegate) despacha este evento con el nombre de la
