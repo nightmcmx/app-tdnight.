@@ -13,7 +13,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-10-02-FIXES-3";
+const APP_VERSION = "2026-10-05-NOTA-PANTALLA-COMPLETA";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -3012,14 +3012,14 @@ export default function App() {
         .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; }
 
         /* Editor de notas estilo Google Keep */
-        .keep-editor { display: flex; flex-direction: column; gap: 10px; border-radius: 20px; padding: 16px; border: 1px solid var(--line); }
+        .keep-editor { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 10px; border-radius: 0; border: none; padding: 16px 20px; padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
         .keep-topbar { display: flex; align-items: center; justify-content: space-between; }
         .keep-topbar button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 4px; display: flex; }
         .keep-topbar .pin-btn.active { color: var(--ink); }
         .keep-title-input { border: none; background: transparent; outline: none; font-family: 'Sora', sans-serif; font-size: 17px; font-weight: 700; color: var(--ink); padding: 0; }
         .keep-title-input::placeholder { color: var(--ink-soft); opacity: 0.75; }
-        .keep-body-row { display: flex; align-items: flex-start; gap: 8px; }
-        .keep-body-input { flex: 1; border: none; background: transparent; outline: none; resize: vertical; font-family: 'Sora', sans-serif; font-size: 15px; line-height: 1.5; color: var(--ink); padding: 0; min-height: 90px; }
+        .keep-body-row { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 auto; min-height: 45vh; }
+        .keep-body-input { flex: 1; border: none; background: transparent; outline: none; resize: none; align-self: stretch; height: auto; font-family: 'Sora', sans-serif; font-size: 16px; line-height: 1.5; color: var(--ink); padding: 0; min-height: 100%; }
         .keep-body-input::placeholder { color: var(--ink-soft); opacity: 0.75; }
         .keep-more-toggle { display: flex; align-items: center; gap: 8px; align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-family: 'Sora', sans-serif; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
         .keep-more-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); flex-shrink: 0; }
