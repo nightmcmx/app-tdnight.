@@ -13,7 +13,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-10-05-NOTA-PANTALLA-COMPLETA";
+const APP_VERSION = "2026-10-05-AVISO-GUARDADO-AUTO";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,10 +40,13 @@ function loadLocal(key, fallback) {
   }
 }
 
+let lastSaveError = null;
 function saveLocal(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    lastSaveError = null;
   } catch (e) {
+    lastSaveError = `${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
     // Antes esto se tragaba el error por completo en silencio, lo cual
     // hizo casi imposible encontrar el bug real de guardado de notas.
     // Ahora al menos queda un rastro en la consola (útil si algún día se
@@ -2100,6 +2103,53 @@ export default function App() {
 
   const shuffleStep = () => advanceStep();
 
+  // --- Aviso automático de guardado ---
+  // Cada vez que guardas una nota, una nota rápida o un audio, la app lee de
+  // vuelta lo que quedó en el almacenamiento del teléfono y lo compara con lo
+  // que hay en pantalla. Muestra un aviso verde si coincide o uno rojo con el
+  // motivo si algo falló. Reemplaza a los botones de "Verificar guardado".
+  const [saveToast, setSaveToast] = useState(null);
+  const saveToastTimerRef = useRef(null);
+  const verifyRef = useRef({ notes: false, thoughts: false });
+  const showSaveToast = (ok, text) => {
+    clearTimeout(saveToastTimerRef.current);
+    setSaveToast({ ok, text, id: Date.now() });
+    saveToastTimerRef.current = setTimeout(() => setSaveToast(null), ok ? 3000 : 12000);
+  };
+  const verifyLocalSaved = (key, current, singular, plural) => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw === null) {
+        showSaveToast(false, `❌ No se guardó: no hay nada en el almacenamiento del teléfono.${lastSaveError ? ` Motivo: ${lastSaveError}` : ""}`);
+        return;
+      }
+      const expected = JSON.stringify(sanitizeForStorage(current));
+      if (raw === expected) {
+        const n = current.length;
+        showSaveToast(true, `✅ ${singular} guardada y verificada en el dispositivo (${n} ${n === 1 ? singular.toLowerCase() : plural} en total)`);
+      } else {
+        showSaveToast(false, `❌ Lo guardado NO coincide con lo que ves en pantalla.${lastSaveError ? ` Motivo: ${lastSaveError}` : ""}`);
+      }
+    } catch (e) {
+      showSaveToast(false, `❌ Error al verificar el guardado: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
+    }
+  };
+  // Guarda la lista de audios y verifica que el nuevo audio realmente quedó.
+  const persistAudioNotes = (updated, newId) => {
+    localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated))
+      .then(() => (newId ? localforage.getItem(AUDIO_NOTES_KEY) : null))
+      .then((saved) => {
+        if (!newId) return;
+        const found = Array.isArray(saved) && saved.some((a) => a.id === newId);
+        if (found) showSaveToast(true, `✅ Audio guardado y verificado en el dispositivo (${saved.length} en total)`);
+        else showSaveToast(false, "❌ El audio NO quedó guardado en el dispositivo.");
+      })
+      .catch((e) => {
+        console.error("No se pudo guardar el audio en el dispositivo:", e);
+        showSaveToast(false, `❌ No se pudo guardar el audio: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
+      });
+  };
+
   // --- Captura rápida ---
   // Mismo sistema que el modo oscuro (localStorage síncrono) — confirmado
   // que sí sobrevive cerrar la app por completo en este dispositivo. Los
@@ -2107,6 +2157,12 @@ export default function App() {
   // que se abandonaron a favor de lo simple y ya probado.
   const [thoughts, setThoughts] = useState(() => loadLocal("unpaso_thoughts_simple", []));
   useEffect(() => { saveLocal("unpaso_thoughts_simple", sanitizeForStorage(thoughts)); }, [thoughts]);
+  // Va DESPUÉS del efecto de guardado (React los corre en orden), así que lee lo ya guardado.
+  useEffect(() => {
+    if (!verifyRef.current.thoughts) return;
+    verifyRef.current.thoughts = false;
+    verifyLocalSaved("unpaso_thoughts_simple", thoughts, "Nota rápida", "notas rápidas");
+  }, [thoughts]);
   // Migración única en segundo plano: recupera datos que hayan quedado en
   // cualquiera de los sistemas anteriores, sin bloquear ni repetirse.
   useEffect(() => {
@@ -2160,6 +2216,7 @@ export default function App() {
   const saveThought = () => {
     const text = draft.trim();
     if (!text) return;
+    verifyRef.current.thoughts = true;
     setThoughts((t) => [{ id: Date.now(), text }, ...t]);
     setDraft("");
   };
@@ -2192,7 +2249,7 @@ export default function App() {
           };
           setAudioNotes((prev) => {
             const updated = [nuevaNota, ...prev];
-            localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch((e) => console.error("No se pudo guardar el audio en el dispositivo:", e));
+            persistAudioNotes(updated, nuevaNota.id);
             return updated;
           });
         } else {
@@ -2242,6 +2299,11 @@ export default function App() {
   // que sí sobrevive cerrar la app por completo en este dispositivo.
   const [notes, setNotes] = useState(() => loadLocal("unpaso_notes_simple", []));
   useEffect(() => { saveLocal("unpaso_notes_simple", sanitizeForStorage(notes)); }, [notes]);
+  useEffect(() => {
+    if (!verifyRef.current.notes) return;
+    verifyRef.current.notes = false;
+    verifyLocalSaved("unpaso_notes_simple", notes, "Nota", "notas");
+  }, [notes]);
   // Migración única en segundo plano: recupera datos que hayan quedado en
   // cualquiera de los sistemas anteriores, sin bloquear ni repetirse.
   useEffect(() => {
@@ -2354,6 +2416,7 @@ export default function App() {
     const cleanItems = noteDraftItems.map((it) => ({ ...it, text: it.text.trim() })).filter((it) => it.text);
     const isEmpty = !noteDraftTitle.trim() && (noteDraftType === "checklist" ? cleanItems.length === 0 : !noteDraftBody.trim());
     if (isEmpty) { closeNoteEditor(); return; }
+    verifyRef.current.notes = true;
     // Los campos de canción solo se guardan si la etiqueta es "Canciones" —
     // así, si cambias de categoría, no se quedan datos musicales huérfanos.
     const musicFields = noteDraftLabel.trim() === "Canciones"
@@ -2406,77 +2469,6 @@ export default function App() {
 
   const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
   const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)));
-
-  // Botón de diagnóstico: lee DIRECTO del almacenamiento del teléfono (no de
-  // lo que hay en memoria/pantalla) para saber si algo realmente llegó a
-  // guardarse ahí, sin adivinar. Úsalo justo después de escribir una nota
-  // (debe coincidir con lo que ves en pantalla) y otra vez después de cerrar
-  // y volver a abrir la app (para ver si sigue ahí o no).
-  const [storageCheck, setStorageCheck] = useState(null);
-  const [audioStorageCheck, setAudioStorageCheck] = useState(null);
-  const [thoughtsStorageCheck, setThoughtsStorageCheck] = useState(null);
-  const checkStorageNow = () => {
-    let raw = null;
-    let readError = "";
-    try {
-      raw = window.localStorage.getItem("unpaso_notes_simple");
-    } catch (e) {
-      readError = `${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
-    }
-    if (readError) {
-      setStorageCheck(`❌ No se pudo ni leer el almacenamiento: ${readError}`);
-      return;
-    }
-    if (raw === null) {
-      setStorageCheck(`⚠️ No hay NADA guardado en el dispositivo todavía (localStorage está vacío para esta clave). En pantalla ahora mismo hay ${notes.length} nota(s).`);
-      return;
-    }
-    try {
-      const parsed = JSON.parse(raw);
-      setStorageCheck(`✅ En el dispositivo ahora mismo hay ${parsed.length} nota(s) guardada(s). En pantalla hay ${notes.length}. (${parsed.length === notes.length ? "coinciden" : "NO coinciden"})`);
-    } catch (e) {
-      setStorageCheck(`❌ Hay algo guardado pero está corrupto y no se puede leer: ${e?.message || e}`);
-    }
-  };
-
-  // Mismo tipo de diagnóstico que el de notas, pero para los audios de Captura
-  // (guardados en IndexedDB vía localforage, nunca antes verificado en el
-  // dispositivo). Como el usuario no tiene Mac para conectar Safari Web
-  // Inspector, esto es la única forma práctica de ver qué hay realmente ahí.
-  const checkAudioStorageNow = async () => {
-    try {
-      const saved = await localforage.getItem(AUDIO_NOTES_KEY);
-      const count = Array.isArray(saved) ? saved.length : 0;
-      setAudioStorageCheck(`✅ En el dispositivo ahora mismo hay ${count} audio(s) guardado(s). En pantalla hay ${audioNotes.length}. (${count === audioNotes.length ? "coinciden" : "NO coinciden"})`);
-    } catch (e) {
-      setAudioStorageCheck(`❌ No se pudo leer el almacenamiento de audios: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
-    }
-  };
-
-  // Mismo diagnóstico que el de notas, pero para las notas rápidas de Captura.
-  const checkThoughtsStorageNow = () => {
-    let raw = null;
-    let readError = "";
-    try {
-      raw = window.localStorage.getItem("unpaso_thoughts_simple");
-    } catch (e) {
-      readError = `${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
-    }
-    if (readError) {
-      setThoughtsStorageCheck(`❌ No se pudo ni leer el almacenamiento: ${readError}`);
-      return;
-    }
-    if (raw === null) {
-      setThoughtsStorageCheck(`⚠️ No hay NADA guardado en el dispositivo todavía. En pantalla hay ${thoughts.length} nota(s) rápida(s).`);
-      return;
-    }
-    try {
-      const parsed = JSON.parse(raw);
-      setThoughtsStorageCheck(`✅ En el dispositivo hay ${parsed.length} nota(s) rápida(s) guardada(s). En pantalla hay ${thoughts.length}. (${parsed.length === thoughts.length ? "coinciden" : "NO coinciden"})`);
-    } catch (e) {
-      setThoughtsStorageCheck(`❌ Hay algo guardado pero está corrupto: ${e?.message || e}`);
-    }
-  };
 
   // Marcar/desmarcar un ítem de checklist directo desde la tarjeta, sin abrir el editor.
   const toggleNoteItemDone = (noteId, itemId) => {
@@ -2698,6 +2690,11 @@ export default function App() {
 
   return (
     <div className={`page ${dark ? "dark" : ""}`}>
+      {saveToast && (
+        <div key={saveToast.id} className={`save-toast ${saveToast.ok ? "ok" : "error"}`} onClick={() => setSaveToast(null)} role="status">
+          {saveToast.text}
+        </div>
+      )}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Sora:wght@400;500;600;700&display=swap');
 
@@ -2984,6 +2981,10 @@ export default function App() {
         .search-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
         .view-toggle-btn { flex-shrink: 0; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
+        .save-toast { position: fixed; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 99999; border-radius: 14px; padding: 12px 14px; font-family: 'Sora', sans-serif; font-size: 13px; font-weight: 600; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,0.25); animation: saveToastIn 0.2s ease-out; }
+        .save-toast.ok { background: var(--sage-dark); color: #fff; }
+        .save-toast.error { background: #B3261E; color: #fff; }
+        @keyframes saveToastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
         .snackbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
         .snackbar button { display: flex; align-items: center; gap: 5px; background: none; border: none; color: var(--sage); font-weight: 700; font-size: 13px; cursor: pointer; }
 
@@ -3305,8 +3306,6 @@ export default function App() {
                   <>
                     <button className="new-note-btn" onClick={openNewNote}><Plus size={16} /> Nueva nota</button>
 
-                    <button className="filter-chip" style={{ marginBottom: 10 }} onClick={checkStorageNow}>🔍 Verificar guardado ahora</button>
-                    {storageCheck && <p className="empty-state" style={{ textAlign: "left" }}>{storageCheck}</p>}
 
                     <div className="notes-toolbar">
                       <div className="search-box">
@@ -3576,11 +3575,6 @@ export default function App() {
               </div>
               {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
 
-              <button className="filter-chip" style={{ marginBottom: 10 }} onClick={checkThoughtsStorageNow}>🔍 Verificar guardado de notas rápidas</button>
-              {thoughtsStorageCheck && <p className="empty-state" style={{ textAlign: "left", marginBottom: 10 }}>{thoughtsStorageCheck}</p>}
-
-              <button className="filter-chip" style={{ marginBottom: 20 }} onClick={checkAudioStorageNow}>🔍 Verificar guardado de audios</button>
-              {audioStorageCheck && <p className="empty-state" style={{ textAlign: "left", marginBottom: 20 }}>{audioStorageCheck}</p>}
 
               <div className="thought-list">
                 {thoughts.length === 0 && audioNotes.length === 0 && (
