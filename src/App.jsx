@@ -13,7 +13,7 @@ import {
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
-const APP_VERSION = "2026-10-05-AVISO-GUARDADO-AUTO";
+const APP_VERSION = "2026-10-05-NOTAS-UNIFICADAS";
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -122,7 +122,10 @@ function pickNext(excludeTasks) {
 
 // ---------- Notas ----------
 const NOTE_COLOR_OPTIONS = ["none", "sage", "coral", "amber", "mist", "rose", "sky"];
-const NOTE_CATEGORIES = ["Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas"];
+// "Capturado" es donde caen las ideas rápidas y texto de la pestaña Captura:
+// ahora son notas normales con esta categoría.
+const CAPTURED_LABEL = "Capturado";
+const NOTE_CATEGORIES = [CAPTURED_LABEL, "Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas"];
 
 function noteColorHex(key, dark) {
   const map = {
@@ -2110,7 +2113,7 @@ export default function App() {
   // motivo si algo falló. Reemplaza a los botones de "Verificar guardado".
   const [saveToast, setSaveToast] = useState(null);
   const saveToastTimerRef = useRef(null);
-  const verifyRef = useRef({ notes: false, thoughts: false });
+  const verifyRef = useRef({ notes: false });
   const showSaveToast = (ok, text) => {
     clearTimeout(saveToastTimerRef.current);
     setSaveToast({ ok, text, id: Date.now() });
@@ -2151,41 +2154,8 @@ export default function App() {
   };
 
   // --- Captura rápida ---
-  // Mismo sistema que el modo oscuro (localStorage síncrono) — confirmado
-  // que sí sobrevive cerrar la app por completo en este dispositivo. Los
-  // intentos anteriores con IndexedDB no persistían de forma confiable, así
-  // que se abandonaron a favor de lo simple y ya probado.
-  const [thoughts, setThoughts] = useState(() => loadLocal("unpaso_thoughts_simple", []));
-  useEffect(() => { saveLocal("unpaso_thoughts_simple", sanitizeForStorage(thoughts)); }, [thoughts]);
-  // Va DESPUÉS del efecto de guardado (React los corre en orden), así que lee lo ya guardado.
-  useEffect(() => {
-    if (!verifyRef.current.thoughts) return;
-    verifyRef.current.thoughts = false;
-    verifyLocalSaved("unpaso_thoughts_simple", thoughts, "Nota rápida", "notas rápidas");
-  }, [thoughts]);
-  // Migración única en segundo plano: recupera datos que hayan quedado en
-  // cualquiera de los sistemas anteriores, sin bloquear ni repetirse.
-  useEffect(() => {
-    if (loadLocal("unpaso_thoughts_simple", []).length > 0) return;
-    if (loadLocal("unpaso_thoughts_migrated", false)) return;
-    (async () => {
-      let recovered = [];
-      try {
-        const fromLf = await localforage.getItem("unpaso_thoughts_v2");
-        if (fromLf && fromLf.length) recovered = fromLf;
-      } catch (e) {}
-      if (!recovered.length) {
-        const fromOldLs = loadLocal("unpaso_thoughts_v2", []);
-        if (fromOldLs.length) recovered = fromOldLs;
-      }
-      if (!recovered.length) {
-        const legacy = loadLocal("unpaso_thoughts", []);
-        if (legacy.length) recovered = legacy;
-      }
-      if (recovered.length) setThoughts((current) => (current.length ? current : recovered));
-      saveLocal("unpaso_thoughts_migrated", true);
-    })();
-  }, []);
+  // Las ideas rápidas de Captura ya no tienen almacenamiento aparte: se guardan
+  // como notas normales con la categoría "Capturado" (ver saveThought).
   const [draft, setDraft] = useState("");
   // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
   // OJO: esto es aparte de si se puede grabar audio — el audio se graba igual
@@ -2216,12 +2186,15 @@ export default function App() {
   const saveThought = () => {
     const text = draft.trim();
     if (!text) return;
-    verifyRef.current.thoughts = true;
-    setThoughts((t) => [{ id: Date.now(), text }, ...t]);
+    const now = Date.now();
+    verifyRef.current.notes = true;
+    setNotes((ns) => [{
+      id: now, title: "", body: text, color: "none", label: CAPTURED_LABEL,
+      pinned: false, archived: false, type: "texto", items: [],
+      createdAt: now, updatedAt: now, escala: "", tempo: "", beatRef: "",
+    }, ...ns]);
     setDraft("");
   };
-
-  const removeThought = (id) => setThoughts((t) => t.filter((x) => x.id !== id));
 
   const removeAudioNote = (id) => {
     setAudioNotes((prev) => {
@@ -2337,7 +2310,30 @@ export default function App() {
       return cleaned.length === ns.length ? ns : cleaned;
     });
   }, []);
-  const [notesSubTab, setNotesSubTab] = useState("capturado");
+  // Migración única: las ideas rápidas que ya tenías guardadas (formato viejo)
+  // pasan a ser notas con categoría "Capturado". Va DESPUÉS de los efectos de
+  // arriba. Las ideas viejas NO se borran del almacenamiento (por seguridad).
+  useEffect(() => {
+    if (loadLocal("unpaso_thoughts_into_notes", false)) return;
+    const old = loadLocal("unpaso_thoughts_simple", []);
+    const usable = Array.isArray(old) ? old.filter((t) => t && typeof t.text === "string" && t.text.trim()) : [];
+    if (!usable.length) { saveLocal("unpaso_thoughts_into_notes", true); return; }
+    const current = loadLocal("unpaso_notes_simple", []);
+    const ids = new Set(current.map((n) => n.id));
+    const added = usable.filter((t) => !ids.has(t.id)).map((t) => ({
+      id: t.id, title: "", body: t.text, color: "none", label: CAPTURED_LABEL,
+      pinned: false, archived: false, type: "texto", items: [],
+      createdAt: t.id, updatedAt: t.id, escala: "", tempo: "", beatRef: "",
+    }));
+    const merged = [...current, ...added];
+    saveLocal("unpaso_notes_simple", sanitizeForStorage(merged));
+    if (lastSaveError === null) saveLocal("unpaso_thoughts_into_notes", true);
+    setNotes((ns) => {
+      const have = new Set(ns.map((n) => n.id));
+      const extra = added.filter((n) => !have.has(n.id));
+      return extra.length ? [...ns, ...extra] : ns;
+    });
+  }, []);
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState(null);
   const [noteDraftTitle, setNoteDraftTitle] = useState("");
@@ -2460,6 +2456,40 @@ export default function App() {
     setPendingDeleteId(null);
   };
 
+  // Lo capturado (ideas de texto) son notas con la categoría "Capturado".
+  const capturedNotes = notes
+    .filter((n) => !n.trashedAt && !n.archived && n.label === CAPTURED_LABEL)
+    .sort((a, b) => (b.createdAt || b.id) - (a.createdAt || a.id));
+
+  // Lista de la pestaña Captura: las mismas notas "Capturado" + los audios.
+  const renderCapturedTab = () => (
+    <>
+      {pendingDeleteId && (
+        <div className="snackbar">
+          <span>Nota eliminada</span>
+          <button onClick={undoDeleteNote}><Undo2 size={14} /> Deshacer</button>
+        </div>
+      )}
+      <div className="thought-list">
+        {capturedNotes.length === 0 && audioNotes.length === 0 && (
+          <p className="empty-state">Aquí van a aparecer las ideas que captures.<br />Ninguna se pierde, ninguna se organiza sola — solo se guarda.<br />También las encuentras en Notas, categoría “Capturado”.</p>
+        )}
+        {capturedNotes.map((n) => (
+          <div className="thought-item" key={n.id}>
+            <span style={{ flex: 1, cursor: "pointer" }} onClick={() => { setTab("notas"); openEditNote(n); }}>
+              {n.title && <strong>{n.title}<br /></strong>}
+              {n.type === "checklist" ? (n.items || []).map((it) => it.text).join(" · ") : n.body}
+            </span>
+            <button onClick={() => deleteNote(n.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+          </div>
+        ))}
+        {audioNotes.map((n) => (
+          <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
+        ))}
+      </div>
+    </>
+  );
+
   const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null } : n)));
 
   const permanentlyDeleteNote = (id) => {
@@ -2524,6 +2554,14 @@ export default function App() {
       return haystacks.some((s) => s && s.toLowerCase().includes(q));
     })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+
+  // Los audios de Captura también viven aquí: se ven en "Todas" y en "Capturado".
+  const visibleAudios = (noteFilter === "todas" || noteFilter === CAPTURED_LABEL)
+    ? audioNotes.filter((a) => {
+      const q = noteSearch.trim().toLowerCase();
+      return !q || (a.texto || "").toLowerCase().includes(q);
+    })
+    : [];
 
   const pinnedNotes = visibleNotes.filter((n) => n.pinned);
   const otherNotes = visibleNotes.filter((n) => !n.pinned);
@@ -2671,13 +2709,10 @@ export default function App() {
   // el guardado automático de arriba no había alcanzado a terminar.
   const notesRef = useRef(notes);
   useEffect(() => { notesRef.current = notes; }, [notes]);
-  const thoughtsRef = useRef(thoughts);
-  useEffect(() => { thoughtsRef.current = thoughts; }, [thoughts]);
   useEffect(() => {
     const flushNow = () => {
       if (document.hidden) {
         saveLocal("unpaso_notes_simple", sanitizeForStorage(notesRef.current));
-        saveLocal("unpaso_thoughts_simple", sanitizeForStorage(thoughtsRef.current));
       }
     };
     document.addEventListener("visibilitychange", flushNow);
@@ -3281,27 +3316,7 @@ export default function App() {
               <p className="greeting">Notas</p>
               <p className="subline">Tus pendientes y tus notas, en un solo lugar.</p>
 
-              <div className="subtab-row">
-                <button className={`subtab-btn ${notesSubTab === "capturado" ? "active" : ""}`} onClick={() => setNotesSubTab("capturado")}>Capturado</button>
-                <button className={`subtab-btn ${notesSubTab === "misNotas" ? "active" : ""}`} onClick={() => setNotesSubTab("misNotas")}>Mis notas</button>
-              </div>
-
-              {notesSubTab === "capturado" && (
-                <>
-                  <p className="mic-note">Esto es lo mismo que guardas desde la pestaña Captura.</p>
-                  <div className="thought-list">
-                    {thoughts.length === 0 && <p className="empty-state">Todavía no has capturado ninguna idea.</p>}
-                    {thoughts.map((t) => (
-                      <div className="thought-item" key={t.id}>
-                        <span>{t.text}</span>
-                        <button onClick={() => removeThought(t.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              {notesSubTab === "misNotas" && (
+              {(
                 !noteEditorOpen ? (
                   <>
                     <button className="new-note-btn" onClick={openNewNote}><Plus size={16} /> Nueva nota</button>
@@ -3352,7 +3367,7 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        {visibleNotes.length === 0 && <p className="empty-state">No hay notas aquí todavía.</p>}
+                        {visibleNotes.length === 0 && visibleAudios.length === 0 && <p className="empty-state">No hay notas aquí todavía.</p>}
 
                         {pinnedNotes.length > 0 && (
                           <>
@@ -3368,6 +3383,17 @@ export default function App() {
                             {pinnedNotes.length > 0 && <p className="notes-section-label">Otras</p>}
                             <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
                               {otherNotes.map(renderNoteCard)}
+                            </div>
+                          </>
+                        )}
+
+                        {visibleAudios.length > 0 && (
+                          <>
+                            <p className="notes-section-label"><Mic size={12} /> Audios</p>
+                            <div className="thought-list">
+                              {visibleAudios.map((n) => (
+                                <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
+                              ))}
                             </div>
                           </>
                         )}
@@ -3576,20 +3602,7 @@ export default function App() {
               {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
 
 
-              <div className="thought-list">
-                {thoughts.length === 0 && audioNotes.length === 0 && (
-                  <p className="empty-state">Aquí van a aparecer las ideas que captures.<br />Ninguna se pierde, ninguna se organiza sola — solo se guarda.</p>
-                )}
-                {thoughts.map((t) => (
-                  <div className="thought-item" key={t.id}>
-                    <span>{t.text}</span>
-                    <button onClick={() => removeThought(t.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
-                  </div>
-                ))}
-                {audioNotes.map((n) => (
-                  <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
-                ))}
-              </div>
+              {renderCapturedTab()}
             </>
           )}
 
@@ -3647,7 +3660,7 @@ export default function App() {
 
               <div className="stat-row">
                 <div className="stat-card"><div className="stat-value">{focusMinutesToday}</div><div className="stat-label">minutos en enfoque</div></div>
-                <div className="stat-card"><div className="stat-value">{thoughts.length}</div><div className="stat-label">ideas capturadas</div></div>
+                <div className="stat-card"><div className="stat-value">{capturedNotes.length}</div><div className="stat-label">ideas capturadas</div></div>
               </div>
 
               <p className="affirm">Hoy avanzaste, aunque no se vea perfecto. Mañana hay otra oportunidad, no una deuda pendiente.</p>
