@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 import Capacitor
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -8,34 +9,89 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = CAPBridgeViewController()
+        window?.rootViewController = makeRootViewController()
         window?.makeKeyAndVisible()
 
-        // Quick Action que abrió la app desde CERO (la app estaba totalmente cerrada).
-        // Se espera un momento a que el WebView termine de cargar y el listener de
-        // JS (window.addEventListener("tdnight-shortcut", ...)) ya esté registrado
-        // antes de mandarle el evento — si se manda de inmediato, se pierde.
+        // Quick Action o enlace de widget que abrió la app desde CERO (estaba cerrada).
+        // dispatchWhenReady espera a que el JavaScript de la app avise que ya está
+        // listo (window.__tdnightReady) antes de mandar el evento.
         if let shortcutItem = connectionOptions.shortcutItem {
-            let type = shortcutItem.type
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.dispatchShortcut(type)
-            }
+            dispatchWhenReady(keyFromShortcut(shortcutItem.type))
+        }
+        if let url = connectionOptions.urlContexts.first?.url, let key = keyFromURL(url) {
+            dispatchWhenReady(key)
         }
     }
 
     // Quick Action tocado mientras la app YA estaba abierta (activa o en segundo plano).
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
-        dispatchShortcut(shortcutItem.type)
+        dispatchWhenReady(keyFromShortcut(shortcutItem.type))
         completionHandler(true)
     }
 
-    // Manda el evento "tdnight-shortcut" al JavaScript de la app, con la clave de
-    // pestaña como detail (ej. "captura", "notas", "enfoque", "salud").
-    private func dispatchShortcut(_ type: String) {
-        guard let bridgeVC = window?.rootViewController as? CAPBridgeViewController,
-              let webView = bridgeVC.bridge?.webView else { return }
-        let key = type.components(separatedBy: ".").last ?? type
-        let js = "window.dispatchEvent(new CustomEvent('tdnight-shortcut', { detail: '\(key)' }));"
-        webView.evaluateJavaScript(js, completionHandler: nil)
+    // Enlace tdnight://… (widgets) con la app ya abierta o en segundo plano.
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let url = URLContexts.first?.url, let key = keyFromURL(url) else { return }
+        dispatchWhenReady(key)
+    }
+
+    // Usa TDNightViewController (registra el plugin de widgets) si está en el
+    // proyecto; si no, el controlador normal de Capacitor. Así la app compila igual.
+    private func makeRootViewController() -> UIViewController {
+        if let cls = NSClassFromString("TDNightViewController") as? NSObject.Type,
+           let vc = cls.init() as? UIViewController {
+            return vc
+        }
+        return CAPBridgeViewController()
+    }
+
+    private func keyFromShortcut(_ type: String) -> String {
+        return type.components(separatedBy: ".").last ?? type
+    }
+
+    // tdnight://juegos · notas · nueva-nota · nota/<id> · captura · enfoque · salud · inicio
+    private func keyFromURL(_ url: URL) -> String? {
+        guard url.scheme == "tdnight" else { return nil }
+        let host = url.host ?? ""
+        switch host {
+        case "juegos": return "juegos"
+        case "notas": return "notas"
+        case "nueva-nota": return "nuevaNota"
+        case "captura", "enfoque", "salud", "inicio": return host
+        case "nota":
+            let id = url.pathComponents.dropFirst().first ?? ""
+            return id.isEmpty ? "notas" : "nota:\(id)"
+        default: return nil
+        }
+    }
+
+    private func webView() -> WKWebView? {
+        guard let bridgeVC = window?.rootViewController as? CAPBridgeViewController else { return nil }
+        return bridgeVC.bridge?.webView
+    }
+
+    private func dispatchWhenReady(_ key: String, tries: Int = 24) {
+        let retry = { [weak self] in
+            guard tries > 0 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self?.dispatchWhenReady(key, tries: tries - 1)
+            }
+        }
+        guard let web = webView() else { retry(); return }
+        web.evaluateJavaScript("window.__tdnightReady === true") { [weak self] result, _ in
+            if (result as? Bool) == true {
+                self?.dispatchKey(key)
+            } else {
+                retry()
+            }
+        }
+    }
+
+    // Manda el evento "tdnight-shortcut" al JavaScript de la app.
+    private func dispatchKey(_ key: String) {
+        let safe = key.filter { $0.isLetter || $0.isNumber || $0 == ":" || $0 == "_" || $0 == "-" }
+        guard !safe.isEmpty, let web = webView() else { return }
+        let js = "window.dispatchEvent(new CustomEvent('tdnight-shortcut', { detail: '\(safe)' }));"
+        web.evaluateJavaScript(js, completionHandler: nil)
     }
 }

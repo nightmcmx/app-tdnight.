@@ -101,5 +101,18 @@
             <string>heart.fill</string>
         </dict>
     </array>
+
+    <!-- Enlaces de los widgets: tdnight://juegos, tdnight://notas, tdnight://nueva-nota, tdnight://nota/ID -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.tdnight</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>tdnight</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

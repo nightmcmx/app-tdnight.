@@ -3,7 +3,34 @@ import localforage from "localforage";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { VoiceRecorder } from "capacitor-voice-recorder";
 import { SpeechRecognition } from "@capacitor-community/speech-recognition";
+import { registerPlugin } from "@capacitor/core";
 import { GAMES, GAME_CATEGORIES, GAMES_CSS, DifficultyPicker } from "./Minijuegos";
+
+// Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
+// Si la build no trae el lado nativo, las llamadas fallan en silencio (try/catch).
+const WidgetBridge = registerPlugin("WidgetBridge");
+
+// Resumen de las notas que se manda al widget (máx. 12, ancladas primero).
+function buildWidgetPayload(notes) {
+  const clean = (v) => String(v || "").replace(/\s+/g, " ").trim();
+  const live = notes.filter((n) => !n.trashedAt && !n.archived);
+  const list = [...live]
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || b.id) - (a.updatedAt || a.id))
+    .slice(0, 12)
+    .map((n) => ({
+      id: String(n.id),
+      title: clean(n.title).slice(0, 60),
+      body: clean(n.type === "checklist"
+        ? (n.items || []).map((it) => `${it.done ? "☑" : "☐"} ${it.text}`).join("  ")
+        : n.body).slice(0, 160),
+      color: n.color || "none",
+      pinned: !!n.pinned,
+      label: n.label || "",
+      updatedAt: n.updatedAt || n.id || 0,
+      checklist: n.type === "checklist",
+    }));
+  return { total: live.length, notes: list };
+}
 import {
   Home, Mic, Timer as TimerIcon, Sparkles, Check, Shuffle, Play, Pause, RotateCcw,
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
@@ -1585,11 +1612,51 @@ export default function App() {
   // --- Quick Actions de iOS (mantener presionado el ícono) ---
   // El lado nativo (SceneDelegate) despacha este evento con el nombre de la
   // pestaña como detail, ej: window.dispatchEvent(new CustomEvent("tdnight-shortcut", { detail: "captura" }))
+  // También lo usan los widgets (tdnight://juegos, tdnight://nueva-nota, tdnight://nota/ID).
+  // window.__tdnightReady le avisa al lado nativo que ya puede mandar el evento.
   useEffect(() => {
-    const handler = (e) => { if (e.detail) setTab(e.detail); };
+    const handler = (e) => {
+      const key = String(e.detail || "");
+      if (!key) return;
+      if (key === "juegos") { setGameView("menu"); setTab("minijuegos"); }
+      else if (key === "nuevaNota") { setTab("notas"); openNewNote(); }
+      else if (key.startsWith("nota:")) {
+        const id = key.slice(5);
+        setTab("notas");
+        const found = notesRef.current.find((n) => String(n.id) === id);
+        if (found) openEditNote(found);
+      } else setTab(key);
+    };
     window.addEventListener("tdnight-shortcut", handler);
-    return () => window.removeEventListener("tdnight-shortcut", handler);
+    window.__tdnightReady = true;
+    return () => { window.removeEventListener("tdnight-shortcut", handler); window.__tdnightReady = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // --- Sincronizar las notas con el widget ---
+  // Cada vez que cambian las notas (y al abrir la app) se manda un resumen al
+  // contenedor compartido. Si iOS no da acceso compartido (App Group), avisa
+  // una vez al día con un aviso rojo; los atajos de los widgets funcionan igual.
+  useEffect(() => {
+    const t = setTimeout(async () => {
+      try {
+        const res = await WidgetBridge.setNotes({ json: JSON.stringify(buildWidgetPayload(notes)) });
+        if (res && res.ok === false) {
+          const day = todayKey();
+          if (loadLocal("tdnight_widget_warn_day", "") !== day) {
+            saveLocal("tdnight_widget_warn_day", day);
+            showSaveToast(false, res.reason === "no_app_group"
+              ? "⚠️ Widget de notas: iOS no dio acceso compartido (App Group), así que no puede mostrar tus notas. Los atajos (Juegos, Nueva nota) sí funcionan."
+              : `⚠️ Widget de notas: no se pudo sincronizar (${res.reason || "error"}).`);
+          }
+        }
+      } catch (e) {
+        // Build sin el lado nativo de widgets: no pasa nada.
+      }
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes]);
 
   // --- Guardado local automático ---
   // thoughts y notes ya se guardan junto a su declaración de estado, arriba
