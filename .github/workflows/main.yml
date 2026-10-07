@@ -34,14 +34,58 @@ jobs:
             && echo "✅ Los plugins de voz aparecen en el Podfile" \
             || (echo "‼️ Los plugins de voz NO aparecen en el Podfile" && exit 1)
 
+      # ---------- Widgets (WidgetKit) ----------
+      # Agrega la extensión del widget al proyecto de Xcode. Si algo falla, el
+      # proyecto original se restaura y la app se compila SIN widgets (nunca te
+      # quedas sin .ipa).
+      - name: Back up Xcode project
+        run: cp ios/App/App.xcodeproj/project.pbxproj /tmp/project.pbxproj.orig
+
+      - name: Add widget extension to Xcode project
+        id: widget
+        continue-on-error: true
+        run: |
+          if ! ruby -e "require 'xcodeproj'" 2>/dev/null; then
+            gem install xcodeproj --no-document --user-install
+          fi
+          ruby scripts/add_widget_target.rb ios/App/App.xcodeproj
+
+      - name: Restore project if widget step failed
+        if: steps.widget.outcome == 'failure'
+        run: |
+          cp /tmp/project.pbxproj.orig ios/App/App.xcodeproj/project.pbxproj
+          echo "⚠️ No se pudieron agregar los widgets; se compila la app sin ellos." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install CocoaPods dependencies
         run: |
           cd ios/App
           pod install --repo-update
 
       - name: Build unsigned archive
+        id: archive
+        continue-on-error: true
         run: |
           cd ios/App
+          set -o pipefail
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            -archivePath build/App.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            clean archive 2>&1 | tee "$GITHUB_WORKSPACE/xcodebuild-widgets.log"
+
+      # Respaldo: si compilar CON widgets falló, se compila sin ellos.
+      - name: Build unsigned archive (respaldo, sin widgets)
+        if: steps.archive.outcome == 'failure'
+        run: |
+          echo "⚠️ La compilación con widgets falló; se compila la app SIN widgets. Revisa el artefacto build-logs." >> "$GITHUB_STEP_SUMMARY"
+          cp /tmp/project.pbxproj.orig ios/App/App.xcodeproj/project.pbxproj
+          cd ios/App
+          rm -rf build
+          pod install --repo-update
           xcodebuild \
             -workspace App.xcworkspace \
             -scheme App \
@@ -52,15 +96,45 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             clean archive
 
-      - name: Package .ipa
+      - name: Package .ipa files
         run: |
           cd ios/App/build/App.xcarchive/Products/Applications
-          mkdir -p Payload
-          cp -r *.app Payload/
-          zip -r ../../../../App-unsigned.ipa Payload
+          rm -rf Payload && mkdir -p Payload
+          cp -r App.app Payload/
+          zip -qr ../../../../App-unsigned.ipa Payload
+
+          # Segunda versión: con el permiso de App Group incrustado (para que
+          # Sideloadly/AltStore lo detecten y el widget pueda leer tus notas).
+          if [ -d "App.app/PlugIns/TDNightWidget.appex" ]; then
+            echo "✅ El widget quedó incrustado en la app" >> "$GITHUB_STEP_SUMMARY"
+            rm -rf Payload && mkdir -p Payload
+            cp -r App.app Payload/
+            if brew install ldid >/dev/null 2>&1 && command -v ldid >/dev/null 2>&1; then
+              APP_EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' Payload/App.app/Info.plist)
+              WID_EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' Payload/App.app/PlugIns/TDNightWidget.appex/Info.plist)
+              ldid -S"$GITHUB_WORKSPACE/ios/App/TDNightWidget/TDNightWidget.entitlements" "Payload/App.app/PlugIns/TDNightWidget.appex/$WID_EXE"
+              ldid -S"$GITHUB_WORKSPACE/ios/App/TDNightApp/App.entitlements" "Payload/App.app/$APP_EXE"
+              zip -qr ../../../../App-unsigned-appgroup.ipa Payload
+              echo "✅ Se generó App-unsigned-appgroup.ipa (con App Group)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "⚠️ No se pudo instalar ldid; solo se generó App-unsigned.ipa" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "⚠️ Esta build NO incluye el widget (solo App-unsigned.ipa)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload .ipa artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-unsigned-ipa
-          path: ios/App/App-unsigned.ipa
+          path: |
+            ios/App/App-unsigned.ipa
+            ios/App/App-unsigned-appgroup.ipa
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: xcodebuild-widgets.log
+          if-no-files-found: ignore
