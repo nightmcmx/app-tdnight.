@@ -5,6 +5,7 @@ import { VoiceRecorder } from "capacitor-voice-recorder";
 import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { registerPlugin } from "@capacitor/core";
 import { GAMES, GAME_CATEGORIES, GAMES_CSS, DifficultyPicker } from "./Minijuegos";
+import { useCloudSync, CloudPanel } from "./NubeNotas";
 
 // Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
 // Si la build no trae el lado nativo, las llamadas fallan en silencio (try/catch).
@@ -1365,7 +1366,7 @@ export default function App() {
   // para siempre cuando quieras.
   const deleteNote = (id) => {
     if (editingNoteId === id) closeNoteEditor();
-    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: Date.now() } : n)));
+    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: Date.now(), modAt: Date.now() } : n)));
     setPendingDeleteId(id);
     clearTimeout(pendingDeleteTimeoutRef.current);
     pendingDeleteTimeoutRef.current = setTimeout(() => setPendingDeleteId(null), 5000);
@@ -1374,7 +1375,7 @@ export default function App() {
   const undoDeleteNote = () => {
     clearTimeout(pendingDeleteTimeoutRef.current);
     if (pendingDeleteId) {
-      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: null } : n)));
+      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: null, modAt: Date.now() } : n)));
     }
     setPendingDeleteId(null);
   };
@@ -1413,20 +1414,20 @@ export default function App() {
     </>
   );
 
-  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null } : n)));
+  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null, modAt: Date.now() } : n)));
 
   const permanentlyDeleteNote = (id) => {
     if (!window.confirm("¿Eliminar esta nota para siempre? No se puede deshacer.")) return;
     setNotes((ns) => ns.filter((n) => n.id !== id));
   };
 
-  const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
-  const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)));
+  const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived, modAt: Date.now() } : n)));
+  const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned, modAt: Date.now() } : n)));
 
   // Marcar/desmarcar un ítem de checklist directo desde la tarjeta, sin abrir el editor.
   const toggleNoteItemDone = (noteId, itemId) => {
     setNotes((ns) => ns.map((n) => (n.id === noteId
-      ? { ...n, items: (n.items || []).map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
+      ? { ...n, modAt: Date.now(), items: (n.items || []).map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
       : n)));
   };
 
@@ -1632,6 +1633,9 @@ export default function App() {
     return () => { window.removeEventListener("tdnight-shortcut", handler); window.__tdnightReady = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // --- Nube de notas (repositorio privado de GitHub; ver nubeSync.js) ---
+  const cloud = useCloudSync(notes, setNotes);
 
   // --- Sincronizar las notas con el widget ---
   // Cada vez que cambian las notas (y al abrir la app) se manda un resumen al
@@ -2194,6 +2198,7 @@ export default function App() {
             <>
               <p className="greeting">Notas</p>
               <p className="subline">Tus pendientes y tus notas, en un solo lugar.</p>
+              <CloudPanel cloud={cloud} />
 
               {(
                 !noteEditorOpen ? (
