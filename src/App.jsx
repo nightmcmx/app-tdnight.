@@ -5,7 +5,9 @@ import { VoiceRecorder } from "capacitor-voice-recorder";
 import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { registerPlugin } from "@capacitor/core";
 import { GAMES, GAME_CATEGORIES, GAMES_CSS, DifficultyPicker } from "./Minijuegos";
-import { useCloudSync, CloudPanel } from "./NubeNotas";
+import { CalmaTab, CALMA_CSS } from "./Calma";
+import { FinanzasTab, FINANZAS_CSS } from "./Finanzas";
+import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
 
 // Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
 // Si la build no trae el lado nativo, las llamadas fallan en silencio (try/catch).
@@ -37,7 +39,7 @@ import {
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
   Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle, Maximize2,
-  ChevronDown, ChevronUp,
+  ChevronDown, ChevronUp, Heart, Rocket,
 } from "lucide-react";
 
 // Súbele este número cada vez que compiles una versión nueva —
@@ -662,16 +664,18 @@ const MOODS = [
   { value: 5, emoji: "😄", label: "Muy bien" },
 ];
 
-function EstadoAnimoPanel() {
+function EstadoAnimoPanel({ onCalma }) {
   const [entries, setEntries] = useState(() => loadLocal("unpaso_mood_log", []));
   useEffect(() => { saveLocal("unpaso_mood_log", entries); }, [entries]);
   const [draftNote, setDraftNote] = useState("");
+  const [showCalma, setShowCalma] = useState(false);
 
   // Registrar es de un solo toque: tocar un emoji guarda de inmediato
   // (con la nota que hayas escrito, si escribiste algo).
   const logMood = (value) => {
     setEntries((e) => [{ id: Date.now(), value, note: draftNote.trim(), dateISO: todayISO(), ts: Date.now() }, ...e]);
     setDraftNote("");
+    setShowCalma(value <= 2);
   };
   const removeEntry = (id) => setEntries((e) => e.filter((x) => x.id !== id));
 
@@ -709,6 +713,13 @@ function EstadoAnimoPanel() {
         />
       </div>
 
+      {showCalma && onCalma && (
+        <div className="calma-nudge">
+          <span>Gracias por registrarlo. Si hoy pesa, en Calma tienes cosas para ayudarte.</span>
+          <button className="editor-btn primary" onClick={onCalma}>Abrir Calma</button>
+        </div>
+      )}
+
       <div className="mood-week-strip">
         {last7.map((d) => (
           <div key={d.iso} className="mood-week-day">
@@ -737,7 +748,7 @@ function EstadoAnimoPanel() {
   );
 }
 
-function SaludTab({ onBack }) {
+function SaludTab({ onBack, onCalma }) {
   const [saludView, setSaludView] = useState("medicamentos");
 
   return (
@@ -758,145 +769,7 @@ function SaludTab({ onBack }) {
       {saludView === "comidas" && <ComidasPanel />}
       {saludView === "ejercicio" && <EjercicioPanel />}
       {saludView === "sueno" && <SuenoPanel />}
-      {saludView === "animo" && <EstadoAnimoPanel />}
-    </>
-  );
-}
-
-// ===================================================================
-// FINANZAS
-// ===================================================================
-const EXPENSE_CATEGORIES = ["Pasajes", "Pagos de Fer", "Compras tontas", "Urgencias", "Otro"];
-
-function FinanzasTab({ onBack }) {
-  const [incomes, setIncomes] = useState(() => loadLocal("unpaso_incomes", []));
-  useEffect(() => { saveLocal("unpaso_incomes", incomes); }, [incomes]);
-  const [expenses, setExpenses] = useState(() => loadLocal("unpaso_expenses", []));
-  useEffect(() => { saveLocal("unpaso_expenses", expenses); }, [expenses]);
-
-  const [finView, setFinView] = useState("resumen");
-
-  const [incAmount, setIncAmount] = useState("");
-  const [incSource, setIncSource] = useState("");
-  const addIncome = () => {
-    const amount = parseFloat(incAmount);
-    if (!amount || amount <= 0) return;
-    setIncomes((i) => [{ id: Date.now(), amount, source: incSource.trim() || "Ingreso" }, ...i]);
-    setIncAmount(""); setIncSource("");
-  };
-  const removeIncome = (id) => setIncomes((i) => i.filter((x) => x.id !== id));
-
-  const [expAmount, setExpAmount] = useState("");
-  const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
-  const addExpense = () => {
-    const amount = parseFloat(expAmount);
-    if (!amount || amount <= 0) return;
-    setExpenses((e) => [{ id: Date.now(), amount, category: expCategory }, ...e]);
-    setExpAmount("");
-  };
-  const removeExpense = (id) => setExpenses((e) => e.filter((x) => x.id !== id));
-
-  const totalIncome = incomes.reduce((s, i) => s + i.amount, 0);
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
-  const balance = totalIncome - totalExpenses;
-
-  const byCategory = EXPENSE_CATEGORIES.map((cat) => ({
-    cat, total: expenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0),
-  })).filter((c) => c.total > 0);
-
-  const [calcInput, setCalcInput] = useState("");
-  const [calcResult, setCalcResult] = useState(null);
-  const evalCalc = () => {
-    const expr = calcInput.trim();
-    if (!expr) return;
-    if (!/^[0-9+\-*/().\s]+$/.test(expr)) { setCalcResult("Solo números y + - * / ( )"); return; }
-    try {
-      // eslint-disable-next-line no-new-func
-      const result = Function(`"use strict"; return (${expr});`)();
-      setCalcResult(Number.isFinite(result) ? String(Math.round(result * 100) / 100) : "Error");
-    } catch (e) {
-      setCalcResult("Error");
-    }
-  };
-
-  return (
-    <>
-      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
-      <p className="greeting">Finanzas</p>
-      <p className="subline">Sin sueldo fijo, pero con control.</p>
-
-      <div className="subtab-row">
-        <button className={`subtab-btn ${finView === "resumen" ? "active" : ""}`} onClick={() => setFinView("resumen")}>Resumen</button>
-        <button className={`subtab-btn ${finView === "movimientos" ? "active" : ""}`} onClick={() => setFinView("movimientos")}>Movimientos</button>
-        <button className={`subtab-btn ${finView === "calculadora" ? "active" : ""}`} onClick={() => setFinView("calculadora")}>Calculadora</button>
-      </div>
-
-      {finView === "resumen" && (
-        <>
-          <div className="progress-hero" style={{ marginBottom: 16 }}>
-            <div className="progress-number" style={{ color: balance >= 0 ? "var(--accent-strong)" : "var(--coral)" }}>${balance.toFixed(2)}</div>
-            <div className="stat-label">disponible</div>
-          </div>
-          <div className="stat-row" style={{ marginBottom: 16 }}>
-            <div className="stat-card"><div className="stat-value">${totalIncome.toFixed(2)}</div><div className="stat-label">ingresos</div></div>
-            <div className="stat-card"><div className="stat-value">${totalExpenses.toFixed(2)}</div><div className="stat-label">gastos</div></div>
-          </div>
-          {byCategory.length > 0 && (
-            <div className="notes-list">
-              {byCategory.map((c) => (
-                <div className="thought-item" key={c.cat}><span>{c.cat}</span><span>${c.total.toFixed(2)}</span></div>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
-      {finView === "movimientos" && (
-        <>
-          <div className="note-editor" style={{ marginBottom: 16 }}>
-            <p className="focus-caption" style={{ margin: 0 }}>Nuevo ingreso</p>
-            <input className="note-title-input" type="number" placeholder="Monto" value={incAmount} onChange={(e) => setIncAmount(e.target.value)} />
-            <input className="note-label-input" placeholder="Fuente (opcional)" value={incSource} onChange={(e) => setIncSource(e.target.value)} />
-            <button className="editor-btn primary" onClick={addIncome}>Agregar ingreso</button>
-          </div>
-
-          <div className="note-editor" style={{ marginBottom: 16 }}>
-            <p className="focus-caption" style={{ margin: 0 }}>Nuevo gasto</p>
-            <input className="note-title-input" type="number" placeholder="Monto" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} />
-            <div className="filter-row">
-              {EXPENSE_CATEGORIES.map((cat) => (
-                <button key={cat} className={`filter-chip ${expCategory === cat ? "active" : ""}`} onClick={() => setExpCategory(cat)}>{cat}</button>
-              ))}
-            </div>
-            <button className="editor-btn primary" onClick={addExpense}>Agregar gasto</button>
-          </div>
-
-          <div className="notes-list">
-            {[...incomes.map((i) => ({ ...i, kind: "in" })), ...expenses.map((e) => ({ ...e, kind: "out" }))]
-              .sort((a, b) => b.id - a.id)
-              .map((m) => (
-                <div className="thought-item" key={`${m.kind}-${m.id}`}>
-                  <span>{m.kind === "in" ? "+" : "-"}${m.amount.toFixed(2)} · {m.kind === "in" ? m.source : m.category}</span>
-                  <button onClick={() => (m.kind === "in" ? removeIncome(m.id) : removeExpense(m.id))} aria-label="Eliminar"><Trash2 size={15} /></button>
-                </div>
-              ))}
-          </div>
-        </>
-      )}
-
-      {finView === "calculadora" && (
-        <div className="note-editor">
-          <input
-            className="note-title-input"
-            placeholder="Ej. 1200*2 - 350"
-            value={calcInput}
-            onChange={(e) => setCalcInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") evalCalc(); }}
-          />
-          <button className="editor-btn primary" onClick={evalCalc}>Calcular</button>
-          {calcResult !== null && <p className="math-question" style={{ textAlign: "center" }}>{calcResult}</p>}
-        </div>
-      )}
+      {saludView === "animo" && <EstadoAnimoPanel onCalma={onCalma} />}
     </>
   );
 }
@@ -1366,7 +1239,7 @@ export default function App() {
   // para siempre cuando quieras.
   const deleteNote = (id) => {
     if (editingNoteId === id) closeNoteEditor();
-    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: Date.now(), modAt: Date.now() } : n)));
+    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: Date.now() } : n)));
     setPendingDeleteId(id);
     clearTimeout(pendingDeleteTimeoutRef.current);
     pendingDeleteTimeoutRef.current = setTimeout(() => setPendingDeleteId(null), 5000);
@@ -1375,7 +1248,7 @@ export default function App() {
   const undoDeleteNote = () => {
     clearTimeout(pendingDeleteTimeoutRef.current);
     if (pendingDeleteId) {
-      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: null, modAt: Date.now() } : n)));
+      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: null } : n)));
     }
     setPendingDeleteId(null);
   };
@@ -1414,20 +1287,20 @@ export default function App() {
     </>
   );
 
-  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null, modAt: Date.now() } : n)));
+  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null } : n)));
 
   const permanentlyDeleteNote = (id) => {
     if (!window.confirm("¿Eliminar esta nota para siempre? No se puede deshacer.")) return;
     setNotes((ns) => ns.filter((n) => n.id !== id));
   };
 
-  const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived, modAt: Date.now() } : n)));
-  const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned, modAt: Date.now() } : n)));
+  const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
+  const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)));
 
   // Marcar/desmarcar un ítem de checklist directo desde la tarjeta, sin abrir el editor.
   const toggleNoteItemDone = (noteId, itemId) => {
     setNotes((ns) => ns.map((n) => (n.id === noteId
-      ? { ...n, modAt: Date.now(), items: (n.items || []).map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
+      ? { ...n, items: (n.items || []).map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
       : n)));
   };
 
@@ -1633,9 +1506,6 @@ export default function App() {
     return () => { window.removeEventListener("tdnight-shortcut", handler); window.__tdnightReady = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // --- Nube de notas (repositorio privado de GitHub; ver nubeSync.js) ---
-  const cloud = useCloudSync(notes, setNotes);
 
   // --- Sincronizar las notas con el widget ---
   // Cada vez que cambian las notas (y al abrir la app) se manda un resumen al
@@ -1853,6 +1723,9 @@ export default function App() {
         .shortcut-sub { font-size: 11px; color: var(--ink-soft); }
 
         ${GAMES_CSS}
+        ${CALMA_CSS}
+        ${FINANZAS_CSS}
+        ${ARRANQUE_CSS}
 
         /* Notas */
         .subtab-row { display: flex; gap: 8px; margin-bottom: 16px; }
@@ -2124,6 +1997,16 @@ export default function App() {
               })()}
 
               <div className="shortcuts-grid">
+                <button className="shortcut-card" onClick={() => setTab("calma")}>
+                  <Heart size={20} />
+                  <span className="shortcut-title">Calma</span>
+                  <span className="shortcut-sub">bajones, ansiedad, ayuda</span>
+                </button>
+                <button className="shortcut-card" onClick={() => setTab("arranque")}>
+                  <Rocket size={20} />
+                  <span className="shortcut-title">Arrancar</span>
+                  <span className="shortcut-sub">contra la procrastinación</span>
+                </button>
                 <button className="shortcut-card" onClick={() => { setGameView("menu"); setTab("minijuegos"); }}>
                   <Brain size={20} />
                   <span className="shortcut-title">Minijuegos</span>
@@ -2152,7 +2035,7 @@ export default function App() {
                 <button className="shortcut-card" onClick={() => setTab("finanzas")}>
                   <Wallet size={20} />
                   <span className="shortcut-title">Finanzas</span>
-                  <span className="shortcut-sub">ingresos y gastos</span>
+                  <span className="shortcut-sub">efectivo, tarjetas y gastos</span>
                 </button>
               </div>
 
@@ -2198,7 +2081,6 @@ export default function App() {
             <>
               <p className="greeting">Notas</p>
               <p className="subline">Tus pendientes y tus notas, en un solo lugar.</p>
-              <CloudPanel cloud={cloud} />
 
               {(
                 !noteEditorOpen ? (
@@ -2457,7 +2339,9 @@ export default function App() {
 
           {tab === "musica" && <MusicaTab onBack={() => setTab("inicio")} />}
           {tab === "universidad" && <UniversidadTab onBack={() => setTab("inicio")} />}
-          {tab === "salud" && <SaludTab onBack={() => setTab("inicio")} />}
+          {tab === "salud" && <SaludTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
+          {tab === "calma" && <CalmaTab onBack={() => setTab("inicio")} />}
+          {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
 
           {tab === "captura" && (
