@@ -8,6 +8,7 @@ import { GAMES, GAME_CATEGORIES, GAMES_CSS, DifficultyPicker } from "./Minijuego
 import { CalmaTab, CALMA_CSS } from "./Calma";
 import { FinanzasTab, FINANZAS_CSS } from "./Finanzas";
 import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
+import { RespaldoTab, RESPALDO_CSS, autoBackupIfDue } from "./Respaldo";
 
 // Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
 // Si la build no trae el lado nativo, las llamadas fallan en silencio (try/catch).
@@ -39,7 +40,7 @@ import {
   Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
   Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle, Maximize2,
-  ChevronDown, ChevronUp, Heart, Rocket,
+  ChevronDown, ChevronUp, Heart, Rocket, Cloud,
 } from "lucide-react";
 
 // Súbele este número cada vez que compiles una versión nueva —
@@ -916,6 +917,18 @@ export default function App() {
     setSaveToast({ ok, text, id: Date.now() });
     saveToastTimerRef.current = setTimeout(() => setSaveToast(null), ok ? 3000 : 12000);
   };
+
+  // Respaldo automático en la nube (si está conectado): al abrir y al salir de la app.
+  useEffect(() => {
+    let alive = true;
+    const run = async () => {
+      const r = await autoBackupIfDue();
+      if (alive && r && r.error) showSaveToast(false, `☁️ No se pudo respaldar en la nube: ${r.error}`);
+    };
+    const t = setTimeout(run, 4000);
+    document.addEventListener("visibilitychange", run);
+    return () => { alive = false; clearTimeout(t); document.removeEventListener("visibilitychange", run); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const verifyLocalSaved = (key, current, singular, plural) => {
     try {
       const raw = window.localStorage.getItem(key);
@@ -1726,6 +1739,7 @@ export default function App() {
         ${CALMA_CSS}
         ${FINANZAS_CSS}
         ${ARRANQUE_CSS}
+        ${RESPALDO_CSS}
 
         /* Notas */
         .subtab-row { display: flex; gap: 8px; margin-bottom: 16px; }
@@ -2001,6 +2015,11 @@ export default function App() {
                   <Heart size={20} />
                   <span className="shortcut-title">Calma</span>
                   <span className="shortcut-sub">bajones, ansiedad, ayuda</span>
+                </button>
+                <button className="shortcut-card" onClick={() => setTab("respaldo")}>
+                  <Cloud size={20} />
+                  <span className="shortcut-title">Respaldo</span>
+                  <span className="shortcut-sub">copia de mis datos en la nube</span>
                 </button>
                 <button className="shortcut-card" onClick={() => setTab("arranque")}>
                   <Rocket size={20} />
@@ -2341,6 +2360,7 @@ export default function App() {
           {tab === "universidad" && <UniversidadTab onBack={() => setTab("inicio")} />}
           {tab === "salud" && <SaludTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "calma" && <CalmaTab onBack={() => setTab("inicio")} />}
+          {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} />}
           {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
 
