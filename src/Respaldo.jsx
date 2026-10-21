@@ -10,11 +10,12 @@
 import { useState, useEffect } from "react";
 import { ArrowLeft, Cloud, Copy } from "lucide-react";
 import { loadLocal, saveLocal } from "./helpers";
+import { notesSyncInfo } from "./notesSync";
 
 const CFG_KEY = "tdnight_backup_cfg";
 const FILE_PATH = "tdnight-respaldo.json";
 const INCLUDE = ["unpaso_", "tdnight_"];
-const EXCLUDE = ["tdnight_backup_", "tdnight_pre_restore"];
+const EXCLUDE = ["tdnight_backup_", "tdnight_pre_restore", "tdnight_notes_sync"];
 const MIN_AUTO_MS = 15 * 60 * 1000;
 const ERR_TOAST_MS = 6 * 60 * 60 * 1000;
 
@@ -134,10 +135,11 @@ const ago = (ts) => {
   return `hace ${d} día${d === 1 ? "" : "s"}`;
 };
 
-export function RespaldoTab({ onBack }) {
+export function RespaldoTab({ onBack, onSyncNotes }) {
   const [cfg, setCfg] = useState(() => getCfg());
-  const [owner, setOwner] = useState(cfg?.owner || "");
-  const [repo, setRepo] = useState(cfg?.repo || "tdnight-respaldo");
+  const [owner, setOwner] = useState(cfg?.owner || "nightmcmx");
+  const [repo, setRepo] = useState(cfg?.repo || "tdnight-datos");
+  const [notesMsg, setNotesMsg] = useState("");
   const [token, setToken] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,6 +168,15 @@ export function RespaldoTab({ onBack }) {
     refresh(); setBusy(false);
     setMsg(r.ok ? "✅ Respaldo guardado en la nube." : `❌ ${r.error}`);
   };
+
+  const syncNotesNow = async () => {
+    if (!onSyncNotes) return;
+    setBusy(true); setNotesMsg("Sincronizando notas…");
+    const r = await onSyncNotes();
+    setBusy(false);
+    setNotesMsg(!r ? "Falta conectar tu GitHub arriba." : r.error ? `❌ ${r.error}` : `✅ Notas sincronizadas${r.pushed ? " (se subieron cambios)" : r.changedLocal ? " (llegaron cambios de la PC)" : ""}.`);
+  };
+  const ns = notesSyncInfo();
 
   const toggleAuto = () => { patchCfg({ auto: cfg.auto === false }); refresh(); };
   const disconnect = () => { saveLocal(CFG_KEY, null); setCfg(null); setToken(""); setMsg("Desconectado. Tu respaldo en GitHub sigue ahí; aquí ya no se actualiza."); };
@@ -233,6 +244,16 @@ export function RespaldoTab({ onBack }) {
           <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={toggleAuto}>Respaldo automático: {cfg.auto === false ? "apagado" : "encendido"}</button>
           <p className="fin-hint">Automático: al abrir y al salir de la app, si hubo cambios (máx. cada 15 min). Cada respaldo queda como una versión en GitHub.</p>
           <button className="editor-btn ghost" onClick={disconnect}>Desconectar</button>
+        </div>
+      )}
+
+      {connected && onSyncNotes && (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <p className="focus-caption" style={{ margin: 0 }}><b>Notas en la computadora</b></p>
+          <p className="fin-hint">Tus notas se sincronizan solas con el archivo <b>tdnight-notas.json</b> de tu repositorio (al abrir la app, a los ~20 s de editar y cada rato). En la PC ábrelas y edítalas con <b>TDNight-Notas-PC.html</b>: escribe <b>{cfg.owner}/{cfg.repo}</b> y el token.</p>
+          <p className="fin-hint">Última sincronización: <b>{ago(ns.lastAt)}</b>{ns.lastError ? <span style={{ color: "var(--coral)" }}> · falló: {ns.lastError}</span> : null}</p>
+          <button className="editor-btn primary" disabled={busy} onClick={syncNotesNow}>Sincronizar notas ahora</button>
+          {notesMsg && <p className="fin-hint" style={{ color: notesMsg.startsWith("❌") ? "var(--coral)" : "var(--ink)" }}>{notesMsg}</p>}
         </div>
       )}
 

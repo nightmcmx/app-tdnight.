@@ -9,6 +9,7 @@ import { CalmaTab, CALMA_CSS } from "./Calma";
 import { FinanzasTab, FINANZAS_CSS } from "./Finanzas";
 import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
 import { RespaldoTab, RESPALDO_CSS, autoBackupIfDue } from "./Respaldo";
+import { syncNotes } from "./notesSync";
 
 // Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
 // Si la build no trae el lado nativo, las llamadas fallan en silencio (try/catch).
@@ -1081,6 +1082,43 @@ export default function App() {
   // Mismo sistema que el modo oscuro (localStorage síncrono) — confirmado
   // que sí sobrevive cerrar la app por completo en este dispositivo.
   const [notes, setNotes] = useState(() => loadLocal("unpaso_notes_simple", []));
+
+  // Sincronización de notas con la PC (TDNight-Notas-PC.html) por el repositorio privado de GitHub.
+  // Solo actúa si el Respaldo está conectado. Las reglas de mezcla viven en notesSync.js.
+  const notesSyncRef = useRef(notes);
+  notesSyncRef.current = notes;
+  const notesSyncingRef = useRef(false);
+  const skipSyncRef = useRef(false);
+  const runNotesSync = async () => {
+    if (notesSyncingRef.current) return null;
+    notesSyncingRef.current = true;
+    try {
+      const snapshot = notesSyncRef.current;
+      const r = await syncNotes(snapshot, (merged) => {
+        if (notesSyncRef.current !== snapshot) return false; // editaste mientras tanto: lo dejamos para la próxima
+        skipSyncRef.current = true;
+        setNotes(merged);
+        return true;
+      });
+      if (r && r.error && r.notify) showSaveToast(false, `☁️ No se pudieron sincronizar las notas: ${r.error}`);
+      return r;
+    } finally {
+      notesSyncingRef.current = false;
+    }
+  };
+  useEffect(() => {
+    const t = setTimeout(runNotesSync, 6000);
+    const onVis = () => { runNotesSync(); };
+    document.addEventListener("visibilitychange", onVis);
+    const poll = setInterval(() => { if (document.visibilityState === "visible") runNotesSync(); }, 90000);
+    return () => { clearTimeout(t); clearInterval(poll); document.removeEventListener("visibilitychange", onVis); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Subir los cambios a los ~20 s de editar, sin esperar a cerrar la app.
+  useEffect(() => {
+    if (skipSyncRef.current) { skipSyncRef.current = false; return undefined; }
+    const t = setTimeout(runNotesSync, 20000);
+    return () => clearTimeout(t);
+  }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { saveLocal("unpaso_notes_simple", sanitizeForStorage(notes)); }, [notes]);
   useEffect(() => {
     if (!verifyRef.current.notes) return;
@@ -2360,7 +2398,7 @@ export default function App() {
           {tab === "universidad" && <UniversidadTab onBack={() => setTab("inicio")} />}
           {tab === "salud" && <SaludTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "calma" && <CalmaTab onBack={() => setTab("inicio")} />}
-          {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} />}
+          {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} onSyncNotes={runNotesSync} />}
           {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
 
