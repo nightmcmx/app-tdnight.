@@ -125,7 +125,7 @@ const WORD_BANK = [
   "PERSEVERANCIA", "PLANIFICACION", "TRANQUILIDAD", "AUTOESTIMA", "ATENCION",
 ];
 
-const LYNX_BASES = ["#5C8374", "#E8825F", "#D9A441", "#8C8FB8", "#B65C5C", "#5C86B6"];
+const LYNX_BASES = ["#8B5CF6", "#E8825F", "#D9A441", "#A78BFA", "#B65C5C", "#5C86B6"];
 
 function shiftLightness(hex, amt) {
   const num = parseInt(hex.slice(1), 16);
@@ -1152,11 +1152,11 @@ function SearchGame() {
   const intervalRef = useRef(null);
 
   const newRound = () => {
-    const [t, d] = shuffleArray(EMOJI_SET).slice(0, 2);
+    const [t, other] = shuffleArray(EMOJI_SET).slice(0, 2); // OJO: no llamar "d" a este: pisaría la dificultad (d) y daría NaN
     const skill = Math.min(Math.floor((best || 0) / 4), 4);
     const maxCount = Math.min(6 + d * 2 + Math.floor(streak / 2) + skill, 12);
     const count = randInt(2, maxCount);
-    const arr = Array.from({ length: 16 }).map((_, i) => (i < count ? t : d));
+    const arr = Array.from({ length: 16 }).map((_, i) => (i < count ? t : other));
     setGrid(shuffleArray(arr));
     setTarget(t);
     setTargetCount(count);
@@ -1247,22 +1247,22 @@ function FlappyGame() {
     if (canvas.width !== W * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#0d0f26");
-    bg.addColorStop(1, "#27214d");
+    bg.addColorStop(0, "#0f0820");
+    bg.addColorStop(1, "#2e1665");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "rgba(255,255,255,0.7)";
     stars.current.forEach((s) => { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); });
     const st = g.current;
     st.pipes.forEach((p) => {
-      ctx.fillStyle = "#2fe3b0";
-      ctx.shadowColor = "#2fe3b0";
+      ctx.fillStyle = "#a78bfa";
+      ctx.shadowColor = "#a78bfa";
       ctx.shadowBlur = 10;
       ctx.fillRect(p.x, 0, 46, p.gapY - p.gap / 2);
       ctx.fillRect(p.x, p.gapY + p.gap / 2, 46, H);
       ctx.shadowBlur = 0;
     });
-    ctx.fillStyle = "#161838";
+    ctx.fillStyle = "#1a0d38";
     ctx.fillRect(0, H - 14, W, 14);
     ctx.save();
     ctx.translate(70, st.y);
@@ -1272,7 +1272,7 @@ function FlappyGame() {
     ctx.fillStyle = "#ffd166";
     ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = "#0d0f26";
+    ctx.fillStyle = "#0f0820";
     ctx.beginPath(); ctx.arc(4, -3, 2.4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     ctx.fillStyle = "#fff";
@@ -1363,8 +1363,8 @@ function BubblesGame() {
     if (canvas.width !== W * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#14233f");
-    bg.addColorStop(1, "#1f4b5e");
+    bg.addColorStop(0, "#1a0d38");
+    bg.addColorStop(1, "#3b1a6e");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
     g.current.bubbles.forEach((b) => {
@@ -1403,7 +1403,7 @@ function BubblesGame() {
     st.spawn -= dt * 16.667;
     if (st.spawn <= 0) {
       const r = randInt(20, 32);
-      st.bubbles.push({ x: randInt(r + 4, W - r - 4), y: H + r, r, hue: randInt(170, 290), bad: d >= 1 && Math.random() < 0.1 + d * 0.04, sp: 0.8 + d * 0.25 + st.score * 0.012 + Math.random() * 0.4 });
+      st.bubbles.push({ x: randInt(r + 4, W - r - 4), y: H + r, r, hue: randInt(250, 310), bad: d >= 1 && Math.random() < 0.1 + d * 0.04, sp: 0.8 + d * 0.25 + st.score * 0.012 + Math.random() * 0.4 });
       st.spawn = Math.max(330, 900 - st.score * 12 - d * 150);
     }
     st.bubbles.forEach((b) => { b.y -= b.sp * dt; });
@@ -2194,7 +2194,7 @@ export const GAMES_CSS = `
         /* Juegos de canvas (Vuelo nocturno, Burbujas) */
         .canvas-wrap { position: relative; width: 300px; max-width: 100%; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); touch-action: none; }
         .game-canvas { display: block; max-width: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
-        .canvas-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(13,15,38,0.55); color: #F7F4EC; font-size: 14px; font-weight: 600; text-align: center; pointer-events: none; }
+        .canvas-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(15,8,32,0.62); color: #F7F4EC; font-size: 14px; font-weight: 600; text-align: center; pointer-events: none; }
         .canvas-overlay button { pointer-events: auto; }
 
         /* Color vs. palabra, N-back, Tabla de números, Luciérnagas */
@@ -2207,7 +2207,7 @@ export const GAMES_CSS = `
         .schulte-cell.done { opacity: 0.25; }
         .schulte-cell.wrong { background: var(--coral); }
         .fly-grid { display: grid; grid-template-columns: repeat(3, 76px); grid-auto-rows: 76px; gap: 10px; }
-        .fly-cell { border: 1px solid var(--line); background: #14172e; border-radius: 18px; font-size: 32px; cursor: pointer; padding: 0; -webkit-user-select: none; user-select: none; }
+        .fly-cell { border: 1px solid var(--line); background: #1a1030; border-radius: 18px; font-size: 32px; cursor: pointer; padding: 0; -webkit-user-select: none; user-select: none; }
 
         /* Sudoku */
         .sdk-board { display: grid; grid-template-columns: repeat(9, 1fr); width: 324px; max-width: 100%; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; background: var(--surface); }
@@ -2215,10 +2215,10 @@ export const GAMES_CSS = `
         .sdk-cell.r { border-right: 2px solid var(--ink); }
         .sdk-cell.b { border-bottom: 2px solid var(--ink); }
         .sdk-cell.given { color: var(--ink); background: var(--paper); }
-        .sdk-cell.peer { background: rgba(140,143,184,0.18); }
-        .sdk-cell.same { background: rgba(92,131,116,0.30); }
-        .sdk-cell.sel { background: rgba(92,131,116,0.50); }
-        .sdk-cell.wrong { color: #B3261E; }
+        .sdk-cell.peer { background: rgba(167,139,250,0.16); }
+        .sdk-cell.same { background: rgba(139,92,246,0.32); }
+        .sdk-cell.sel { background: rgba(139,92,246,0.55); }
+        .sdk-cell.wrong { color: #FF7A9C; }
         .sdk-notes { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; height: 100%; font-family: 'Sora', sans-serif; font-weight: 500; font-size: 8px; line-height: 1; color: var(--ink-soft); }
         .sdk-notes span { display: flex; align-items: center; justify-content: center; }
         .sdk-tools { display: flex; gap: 8px; width: 324px; max-width: 100%; }

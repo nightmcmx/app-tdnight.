@@ -163,12 +163,12 @@ const NOTE_CATEGORIES = [CAPTURED_LABEL, "Canciones", "Tiktoks", "Escuela", "Cos
 function noteColorHex(key, dark) {
   const map = {
     none: null,
-    sage: dark ? "#2E3B33" : "#DCE8E1",
-    coral: dark ? "#3D2C24" : "#F7DDD2",
-    amber: dark ? "#3B331E" : "#F5E6C4",
-    mist: dark ? "#2B2C3D" : "#E3E3F2",
-    rose: dark ? "#3A2530" : "#F6DCE6",
-    sky: dark ? "#223140" : "#DCEBF5",
+    sage: dark ? "#2B2150" : "#E6DCFB",
+    coral: dark ? "#442338" : "#FBDDE8",
+    amber: dark ? "#3F3220" : "#F6E7C6",
+    mist: dark ? "#252A4A" : "#E0E3F7",
+    rose: dark ? "#4A2147" : "#F3D9F0",
+    sky: dark ? "#1F3345" : "#D9EAF6",
   };
   return map[key] || null;
 }
@@ -779,6 +779,25 @@ function SaludTab({ onBack, onCalma }) {
 // ===================================================================
 // Notificaciones locales (requiere @capacitor/local-notifications)
 // ===================================================================
+// Aviso de fin del bloque de Enfoque (id 9002). iOS congela los relojes de la app al bloquear la pantalla,
+// por eso el fin se programa como notificación y el tiempo se calcula con la hora real.
+const FOCUS_NOTIF_ID = 9002;
+async function scheduleFocusEnd(endsAt) {
+  try {
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: FOCUS_NOTIF_ID,
+        title: "¡Terminaste tu bloque de enfoque!",
+        body: "Buen trabajo. Toma un respiro o elige el siguiente paso.",
+        schedule: { at: new Date(endsAt), allowWhileIdle: true },
+      }],
+    });
+  } catch (e) { /* sin permiso o sin plugin: el temporizador funciona igual */ }
+}
+async function cancelFocusEnd() {
+  try { await LocalNotifications.cancel({ notifications: [{ id: FOCUS_NOTIF_ID }] }); } catch (e) { /* nada */ }
+}
+
 async function scheduleAllNotifications() {
   try {
     const perm = await LocalNotifications.requestPermissions();
@@ -787,9 +806,11 @@ async function scheduleAllNotifications() {
       return;
     }
 
+    // Solo cancela las suyas (ids menores a 9000). Las de Arrancar (9001) y Enfoque (9002) se respetan.
     const pending = await LocalNotifications.getPending();
-    if (pending.notifications.length > 0) {
-      await LocalNotifications.cancel({ notifications: pending.notifications });
+    const mine = pending.notifications.filter((n) => Number(n.id) < 9000);
+    if (mine.length > 0) {
+      await LocalNotifications.cancel({ notifications: mine });
     }
 
     let id = 1000;
@@ -877,7 +898,7 @@ async function scheduleAllNotifications() {
 export default function App() {
   const [tab, setTab] = useState("inicio");
   const [greeting] = useState(() => pickRandom(GREETINGS));
-  const [dark, setDark] = useState(() => loadLocal("unpaso_dark", false));
+  const [dark, setDark] = useState(() => loadLocal("tdnight_dark_v2", true));
 
   const dailyStored = loadLocal("unpaso_daily", null);
   const dailyValid = dailyStored && dailyStored.date === todayKey();
@@ -1490,24 +1511,44 @@ export default function App() {
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
   const [focusMinutesToday, setFocusMinutesToday] = useState(dailyValid ? dailyStored.focusMinutesToday : 0);
+  const [focusEndsAt, setFocusEndsAt] = useState(null);
   const intervalRef = useRef(null);
 
+  // Cuenta con la hora real (no restando 1 por segundo): si bloqueas el teléfono o sales de la app, no se atrasa.
   useEffect(() => {
+    if (!running || !focusEndsAt) return undefined;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left <= 0) {
+        clearInterval(intervalRef.current);
+        setRunning(false);
+        setFocusEndsAt(null);
+        setFocusMinutesToday((m) => m + duration);
+        cancelFocusEnd();
+      }
+    };
+    intervalRef.current = setInterval(tick, 500);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(intervalRef.current); document.removeEventListener("visibilitychange", tick); };
+  }, [running, focusEndsAt, duration]);
+
+  const toggleFocus = () => {
     if (running) {
-      intervalRef.current = setInterval(() => {
-        setSecondsLeft((s) => {
-          if (s <= 1) {
-            clearInterval(intervalRef.current);
-            setRunning(false);
-            setFocusMinutesToday((m) => m + duration);
-            return 0;
-          }
-          return s - 1;
-        });
-      }, 1000);
+      // Pausa: guarda lo que falta.
+      setSecondsLeft(Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000)));
+      setRunning(false);
+      setFocusEndsAt(null);
+      cancelFocusEnd();
+      return;
     }
-    return () => clearInterval(intervalRef.current);
-  }, [running, duration]);
+    const secs = secondsLeft > 0 ? secondsLeft : duration * 60; // si estaba en 0:00, empieza uno nuevo
+    const ends = Date.now() + secs * 1000;
+    setSecondsLeft(secs);
+    setFocusEndsAt(ends);
+    setRunning(true);
+    scheduleFocusEnd(ends);
+  };
 
   const selectDuration = (min) => {
     if (running) return;
@@ -1517,6 +1558,8 @@ export default function App() {
 
   const resetTimer = () => {
     setRunning(false);
+    setFocusEndsAt(null);
+    cancelFocusEnd();
     setSecondsLeft(duration * 60);
   };
 
@@ -1586,7 +1629,16 @@ export default function App() {
   // --- Guardado local automático ---
   // thoughts y notes ya se guardan junto a su declaración de estado, arriba
   // (mismo patrón síncrono que dark).
-  useEffect(() => { saveLocal("unpaso_dark", dark); }, [dark]);
+  useEffect(() => { saveLocal("tdnight_dark_v2", dark); }, [dark]);
+  // Que el fondo detrás de la app (rebote al deslizar, bordes, barra de estado) también sea morado.
+  useEffect(() => {
+    const bg = dark ? "#0B0617" : "#E9E0FA";
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+    let m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement("meta"); m.name = "theme-color"; document.head.appendChild(m); }
+    m.setAttribute("content", bg);
+  }, [dark]);
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
   }, [completedToday, focusMinutesToday]);
@@ -1622,33 +1674,33 @@ export default function App() {
         @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Sora:wght@400;500;600;700&display=swap');
 
         :root {
-          --paper: #F7F4EC;
-          --ink: #2B2A33;
-          --ink-soft: #6B6979;
-          --sage: #5C8374;
-          --sage-dark: #3F6255;
-          --coral: #E8825F;
-          --mist: #C9CBE3;
-          --amber: #D9A441;
-          --line: #E4DFD1;
+          --paper: #F5F0FF;
+          --ink: #1E1236;
+          --ink-soft: #6B5C8A;
+          --sage: #7C3AED;
+          --sage-dark: #5B21B6;
+          --coral: #BE185D;
+          --mist: #D9CFF2;
+          --amber: #8A5A00;
+          --line: #DCD0F2;
           --surface: #FFFFFF;
-          --accent-strong: #3F6255;
-          --backdrop: #EAE5D8;
+          --accent-strong: #5B21B6;
+          --backdrop: #E9E0FA;
         }
 
         .page.dark {
-          --paper: #1C1F1B;
-          --ink: #EDE9DD;
-          --ink-soft: #A6A395;
-          --sage: #6FAE93;
-          --sage-dark: #3F6255;
-          --coral: #F0956D;
-          --mist: #C9CBE3;
-          --amber: #E3B95C;
-          --line: rgba(255,255,255,0.12);
-          --surface: #26241E;
-          --accent-strong: #8FCBB2;
-          --backdrop: #121310;
+          --paper: #130B24;
+          --ink: #EEE7FF;
+          --ink-soft: #B3A6D6;
+          --sage: #7C3AED;
+          --sage-dark: #5B21B6;
+          --coral: #FF7A9C;
+          --mist: #CDBEF2;
+          --amber: #F2C879;
+          --line: rgba(196,181,253,0.18);
+          --surface: #1E1335;
+          --accent-strong: #C4B5FD;
+          --backdrop: #0B0617;
         }
 
         * { box-sizing: border-box; }
@@ -1804,7 +1856,7 @@ export default function App() {
         .note-card { border: 1px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; }
         .note-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 4px; }
         .note-body { font-size: 13px; color: var(--ink); opacity: 0.85; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-        .note-label { display: inline-block; font-size: 11px; background: rgba(0,0,0,0.08); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; }
+        .note-label { display: inline-block; font-size: 11px; background: rgba(124,58,237,0.16); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; }
         .note-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
         .note-time { font-size: 10.5px; color: var(--ink-soft); opacity: 0.75; white-space: nowrap; }
         .note-actions { display: flex; gap: 10px; margin-top: 10px; justify-content: flex-end; }
@@ -1823,7 +1875,7 @@ export default function App() {
         .save-toast.error { background: #B3261E; color: #fff; }
         @keyframes saveToastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
         .snackbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
-        .snackbar button { display: flex; align-items: center; gap: 5px; background: none; border: none; color: var(--sage); font-weight: 700; font-size: 13px; cursor: pointer; }
+        .snackbar button { display: flex; align-items: center; gap: 5px; background: none; border: none; color: var(--accent-strong); font-weight: 700; font-size: 13px; cursor: pointer; }
 
         .note-checklist-preview { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
         .check-item { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; color: var(--ink); cursor: pointer; }
@@ -1909,9 +1961,9 @@ export default function App() {
         .icon-btn.send { background: var(--sage); color: white; }
 
         @keyframes pulse {
-          0% { box-shadow: 0 0 0 0 rgba(232,130,95,0.5); }
-          70% { box-shadow: 0 0 0 12px rgba(232,130,95,0); }
-          100% { box-shadow: 0 0 0 0 rgba(232,130,95,0); }
+          0% { box-shadow: 0 0 0 0 rgba(255,122,156,0.5); }
+          70% { box-shadow: 0 0 0 12px rgba(255,122,156,0); }
+          100% { box-shadow: 0 0 0 0 rgba(255,122,156,0); }
         }
 
         .mic-note { font-size: 11px; color: var(--ink-soft); margin: 8px 2px 20px 2px; }
@@ -1970,13 +2022,13 @@ export default function App() {
         .task-check { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--line); background: var(--paper); display: flex; align-items: center; justify-content: center; color: white; cursor: pointer; flex-shrink: 0; padding: 0; }
         .task-check.checked { background: var(--sage); border-color: var(--sage); }
         .task-chip { display: inline-block; font-size: 11.5px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft); padding: 3px 10px; border-radius: 999px; align-self: flex-start; }
-        .task-chip.urgent { background: rgba(232,130,95,0.15); border-color: var(--coral); color: var(--coral); }
+        .task-chip.urgent { background: rgba(255,122,156,0.15); border-color: var(--coral); color: var(--coral); }
         .task-progress-btn { align-self: flex-start; background: var(--sage); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 12.5px; cursor: pointer; }
         .meal-time-row { display: flex; align-items: center; gap: 10px; }
 
         .navbar { display: flex; flex-shrink: 0; border-top: 1px solid var(--line); background: var(--paper); padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px; }
         .nav-btn { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; cursor: pointer; color: var(--ink-soft); font-size: 10.5px; font-family: 'Sora', sans-serif; }
-        .nav-btn.active { color: var(--sage-dark); }
+        .nav-btn.active { color: var(--accent-strong); }
       `}</style>
 
       <div className="phone">
@@ -2448,7 +2500,7 @@ export default function App() {
                   <svg width="190" height="190">
                     <circle cx="95" cy="95" r={radius} fill="none" stroke="var(--line)" strokeWidth="10" />
                     <circle
-                      cx="95" cy="95" r={radius} fill="none" stroke="var(--sage)" strokeWidth="10" strokeLinecap="round"
+                      cx="95" cy="95" r={radius} fill="none" stroke="var(--accent-strong)" strokeWidth="10" strokeLinecap="round"
                       strokeDasharray={circumference} strokeDashoffset={circumference * (1 - progress)}
                       transform="rotate(-90 95 95)" style={{ transition: "stroke-dashoffset 1s linear" }}
                     />
@@ -2459,7 +2511,7 @@ export default function App() {
 
                 <div className="focus-controls">
                   <button className="round-btn secondary" onClick={resetTimer} aria-label="Reiniciar"><RotateCcw size={19} /></button>
-                  <button className="round-btn primary" onClick={() => setRunning((r) => !r)} aria-label={running ? "Pausar" : "Empezar"}>
+                  <button className="round-btn primary" onClick={toggleFocus} aria-label={running ? "Pausar" : "Empezar"}>
                     {running ? <Pause size={22} /> : <Play size={22} />}
                   </button>
                 </div>

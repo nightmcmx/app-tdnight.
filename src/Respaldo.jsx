@@ -121,6 +121,9 @@ function applyBackup(backup) {
   Object.entries(backup.data).forEach(([k, v]) => {
     if (INCLUDE.some((p) => k.startsWith(p)) && !EXCLUDE.some((p) => k.startsWith(p)) && typeof v === "string") ls.setItem(k, v);
   });
+  // Olvida el estado de la última sincronización de notas: así, las notas más nuevas que el respaldo
+  // NO se toman como "borradas por ti" (se recuperan de la nube en vez de borrarse allá).
+  try { ls.removeItem("tdnight_notes_sync"); } catch (e) { /* nada */ }
   setTimeout(() => window.location.reload(), 600);
 }
 

@@ -270,7 +270,7 @@ export function CalmaTab({ onBack }) {
             <>
               <p className="focus-caption" style={{ margin: "0 0 8px" }}><b>Personas de confianza</b></p>
               {plan.contacts.map((c) => (
-                <a key={c.id} className="calma-call alt" href={`tel:${c.phone}`}><Phone size={17} /> {c.name} · {c.phone}</a>
+                <a key={c.id} className="calma-call alt" href={`tel:${String(c.phone).replace(/[^\d+]/g, "")}`}><Phone size={17} /> {c.name} · {c.phone}</a>
               ))}
             </>
           )}

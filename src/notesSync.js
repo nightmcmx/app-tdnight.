@@ -43,7 +43,7 @@ export function mergeNotes({ local, remote, remoteTomb, base, now }) {
 
   // Notas que existían en la última sincronización y ya no están en el teléfono = las borraste aquí.
   const missing = baseIds.filter((id) => !L.has(id));
-  const suspicious = (local.length === 0 && baseIds.length > 0) || (missing.length > 3 && missing.length >= baseIds.length * 0.5);
+  const suspicious = (local.length === 0 && baseIds.length > 3) || (missing.length > 3 && missing.length >= baseIds.length * 0.5); // vaciar 1-3 notas es normal; solo desconfía si de golpe desaparecen muchas
   if (!suspicious) missing.forEach((id) => { if (!tomb[id]) tomb[id] = now; });
 
   const order = [...L.keys(), ...[...R.keys()].filter((id) => !L.has(id))];
