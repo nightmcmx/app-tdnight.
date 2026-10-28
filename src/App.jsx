@@ -10,6 +10,12 @@ import { FinanzasTab, FINANZAS_CSS } from "./Finanzas";
 import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
 import { RespaldoTab, RESPALDO_CSS, autoBackupIfDue } from "./Respaldo";
 import { syncNotes } from "./notesSync";
+import { syncAudios } from "./audioSync";
+import { ATENCION_GAMES, ATENCION_CATEGORY, ATENCION_CSS } from "./Atencion";
+
+// Juegos de "Para clases y pláticas" primero, luego los de siempre.
+const ALL_GAMES = [...ATENCION_GAMES, ...GAMES];
+const ALL_GAME_CATEGORIES = [ATENCION_CATEGORY, ...GAME_CATEGORIES];
 
 // Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
 // Si la build no trae el lado nativo, las llamadas fallan en silencio (try/catch).
@@ -1009,10 +1015,48 @@ export default function App() {
     return () => { SpeechRecognition.removeAllListeners().catch(() => {}); };
   }, []);
 
+  const audioRef = useRef([]);
+  const audiosReady = useRef(Promise.resolve());
   useEffect(() => {
-    localforage.getItem(AUDIO_NOTES_KEY).then((saved) => {
-      if (saved) setAudioNotes(saved);
+    audiosReady.current = localforage.getItem(AUDIO_NOTES_KEY).then((saved) => {
+      if (Array.isArray(saved)) { audioRef.current = saved; setAudioNotes(saved); }
     }).catch((e) => console.error("No se pudieron cargar los audios guardados:", e));
+  }, []);
+
+  // Aplica un cambio a la lista de audios y la guarda. Es la ÚNICA puerta para cambiarla.
+  const applyAudios = (fn) => {
+    const next = fn(audioRef.current);
+    audioRef.current = next;
+    setAudioNotes(next);
+    return next;
+  };
+  // Igual, pero primero espera a que terminen de cargar los audios guardados (si grababas muy rápido al abrir,
+  // antes se podía pisar la lista guardada) y verifica que el audio nuevo quedó guardado.
+  const mutateAudios = async (fn, newId) => {
+    await audiosReady.current;
+    persistAudioNotes(applyAudios(fn), newId);
+  };
+
+  // Respaldo de audios en la nube (mismo repositorio privado del Respaldo). Ver audioSync.js.
+  const audioSyncBusy = useRef(false);
+  const runAudioSync = async () => {
+    if (audioSyncBusy.current) return null;
+    audioSyncBusy.current = true;
+    try {
+      await audiosReady.current;
+      return await syncAudios(() => audioRef.current, {
+        addLocal: (a) => persistAudioNotes(applyAudios((l) => (l.some((x) => String(x.id) === String(a.id)) ? l : [a, ...l].sort((x, y) => Number(y.id) - Number(x.id))))),
+        removeLocal: (ids) => persistAudioNotes(applyAudios((l) => l.filter((x) => !ids.map(String).includes(String(x.id))))),
+      });
+    } finally { audioSyncBusy.current = false; }
+  };
+  useEffect(() => {
+    const t = setTimeout(() => { runAudioSync(); }, 8000); // tras grabar, borrar o abrir la app
+    return () => clearTimeout(t);
+  }, [audioNotes.length]);
+  useEffect(() => {
+    const poll = setInterval(() => { if (document.visibilityState === "visible") runAudioSync(); }, 180000);
+    return () => clearInterval(poll);
   }, []);
 
   const saveThought = () => {
@@ -1028,12 +1072,17 @@ export default function App() {
     setDraft("");
   };
 
-  const removeAudioNote = (id) => {
-    setAudioNotes((prev) => {
-      const updated = prev.filter((n) => n.id !== id);
-      localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated)).catch((e) => console.error("No se pudo actualizar el almacenamiento de audios:", e));
-      return updated;
-    });
+  const removeAudioNote = (id) => { mutateAudios((prev) => prev.filter((n) => n.id !== id)); };
+
+  // Los minijuegos de "Para clases y pláticas" guardan sus apuntes como una nota normal en Notas › Escuela.
+  const saveClassNote = (title, body) => {
+    const now = Date.now();
+    verifyRef.current.notes = true;
+    setNotes((ns) => [{
+      id: now, title: String(title || "Apuntes de clase").slice(0, 80), body: String(body || ""), color: "none", label: "Escuela",
+      pinned: false, archived: false, type: "texto", items: [],
+      createdAt: now, updatedAt: now, escala: "", tempo: "", beatRef: "",
+    }, ...ns]);
   };
 
   const toggleGrabarYTranscribir = async () => {
@@ -1052,11 +1101,7 @@ export default function App() {
             mimeType: mimeType || "audio/aac",
             texto: transcriptRef.current.trim(),
           };
-          setAudioNotes((prev) => {
-            const updated = [nuevaNota, ...prev];
-            persistAudioNotes(updated, nuevaNota.id);
-            return updated;
-          });
+          mutateAudios((prev) => [nuevaNota, ...prev], nuevaNota.id);
         } else {
           alert("La grabación quedó vacía. Intenta grabar de nuevo.");
         }
@@ -1572,7 +1617,7 @@ export default function App() {
 
   // --- Minijuegos ---
   const [gameView, setGameView] = useState("menu");
-  const activeGame = GAMES.find((g) => g.id === gameView);
+  const activeGame = ALL_GAMES.find((g) => g.id === gameView);
 
   // --- Notificaciones locales ---
   useEffect(() => { scheduleAllNotifications(); }, []);
@@ -1642,6 +1687,16 @@ export default function App() {
   useEffect(() => {
     saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
   }, [completedToday, focusMinutesToday]);
+  useEffect(() => {
+    if (!focusMinutesToday) return;
+    try {
+      const h = loadLocal("tdnight_focus_hist", {}) || {};
+      h[todayKey()] = focusMinutesToday;
+      const keep = {};
+      Object.keys(h).sort().slice(-90).forEach((k) => { keep[k] = h[k]; });
+      saveLocal("tdnight_focus_hist", keep);
+    } catch (e) { /* no es crítico */ }
+  }, [focusMinutesToday]);
 
   // Red de seguridad extra: en cuanto la app pasa a segundo plano (la
   // sacas con el botón de inicio, cambias de app, etc.) se fuerza un
@@ -1826,6 +1881,7 @@ export default function App() {
         .shortcut-sub { font-size: 11px; color: var(--ink-soft); }
 
         ${GAMES_CSS}
+        ${ATENCION_CSS}
         ${CALMA_CSS}
         ${FINANZAS_CSS}
         ${ARRANQUE_CSS}
@@ -2163,11 +2219,11 @@ export default function App() {
                   <p className="greeting">Minijuegos</p>
                   <p className="subline">Ejercita tu cabeza unos minutos, sin presión.</p>
                   <DifficultyPicker />
-                  {GAME_CATEGORIES.map((cat) => (
+                  {ALL_GAME_CATEGORIES.map((cat) => (
                     <div key={cat.id}>
                       <p className="game-cat-title">{cat.title}</p>
                       <div className="game-menu-list">
-                        {GAMES.filter((g) => g.category === cat.id).map((g) => (
+                        {ALL_GAMES.filter((g) => g.category === cat.id).map((g) => (
                           <div key={g.id} className="game-card" onClick={() => setGameView(g.id)}>
                             <div className="game-card-icon"><g.Icon size={19} /></div>
                             <div>
@@ -2181,7 +2237,7 @@ export default function App() {
                   ))}
                 </>
               ) : (
-                activeGame && <activeGame.Component key={gameView} />
+                activeGame && <activeGame.Component key={gameView} onSaveNote={saveClassNote} />
               )}
             </>
           )}
@@ -2450,7 +2506,7 @@ export default function App() {
           {tab === "universidad" && <UniversidadTab onBack={() => setTab("inicio")} />}
           {tab === "salud" && <SaludTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "calma" && <CalmaTab onBack={() => setTab("inicio")} />}
-          {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} onSyncNotes={runNotesSync} />}
+          {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
           {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
 

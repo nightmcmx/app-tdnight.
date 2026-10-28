@@ -11,11 +11,12 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, Cloud, Copy } from "lucide-react";
 import { loadLocal, saveLocal } from "./helpers";
 import { notesSyncInfo } from "./notesSync";
+import { audioSyncInfo } from "./audioSync";
 
 const CFG_KEY = "tdnight_backup_cfg";
 const FILE_PATH = "tdnight-respaldo.json";
 const INCLUDE = ["unpaso_", "tdnight_"];
-const EXCLUDE = ["tdnight_backup_", "tdnight_pre_restore", "tdnight_notes_sync"];
+const EXCLUDE = ["tdnight_backup_", "tdnight_pre_restore", "tdnight_notes_sync", "tdnight_audio_sync"];
 const MIN_AUTO_MS = 15 * 60 * 1000;
 const ERR_TOAST_MS = 6 * 60 * 60 * 1000;
 
@@ -123,7 +124,7 @@ function applyBackup(backup) {
   });
   // Olvida el estado de la última sincronización de notas: así, las notas más nuevas que el respaldo
   // NO se toman como "borradas por ti" (se recuperan de la nube en vez de borrarse allá).
-  try { ls.removeItem("tdnight_notes_sync"); } catch (e) { /* nada */ }
+  try { ls.removeItem("tdnight_notes_sync"); ls.removeItem("tdnight_audio_sync"); } catch (e) { /* nada */ }
   setTimeout(() => window.location.reload(), 600);
 }
 
@@ -138,11 +139,12 @@ const ago = (ts) => {
   return `hace ${d} día${d === 1 ? "" : "s"}`;
 };
 
-export function RespaldoTab({ onBack, onSyncNotes }) {
+export function RespaldoTab({ onBack, onSyncNotes, onSyncAudios, audioCount = 0 }) {
   const [cfg, setCfg] = useState(() => getCfg());
   const [owner, setOwner] = useState(cfg?.owner || "nightmcmx");
   const [repo, setRepo] = useState(cfg?.repo || "tdnight-datos");
   const [notesMsg, setNotesMsg] = useState("");
+  const [audioMsg, setAudioMsg] = useState("");
   const [token, setToken] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -180,6 +182,32 @@ export function RespaldoTab({ onBack, onSyncNotes }) {
     setNotesMsg(!r ? "Falta conectar tu GitHub arriba." : r.error ? `❌ ${r.error}` : `✅ Notas sincronizadas${r.pushed ? " (se subieron cambios)" : r.changedLocal ? " (llegaron cambios de la PC)" : ""}.`);
   };
   const ns = notesSyncInfo();
+  const as = audioSyncInfo();
+
+  // Sube/baja audios de pocos en pocos hasta terminar (o hasta que algo falle).
+  const syncAudiosNow = async () => {
+    if (!onSyncAudios) return;
+    setBusy(true); setAudioMsg("Sincronizando audios…");
+    const tot = { uploaded: 0, downloaded: 0, removedLocal: 0, removedRemote: 0 };
+    let r = null;
+    for (let i = 0; i < 40; i++) {
+      r = await onSyncAudios();
+      if (!r || r.error) break;
+      tot.uploaded += r.uploaded; tot.downloaded += r.downloaded; tot.removedLocal += r.removedLocal; tot.removedRemote += r.removedRemote;
+      if (r.pending === 0 || (!r.uploaded && !r.downloaded)) break;
+      setAudioMsg(`Sincronizando audios… (faltan ${r.pending})`);
+    }
+    setBusy(false);
+    if (!r) setAudioMsg("Falta conectar tu GitHub arriba.");
+    else if (r.error) setAudioMsg(`❌ ${r.error}`);
+    else {
+      const parts = [];
+      if (tot.uploaded) parts.push(`${tot.uploaded} subido${tot.uploaded === 1 ? "" : "s"}`);
+      if (tot.downloaded) parts.push(`${tot.downloaded} recuperado${tot.downloaded === 1 ? "" : "s"}`);
+      if (tot.removedRemote || tot.removedLocal) parts.push(`${tot.removedRemote + tot.removedLocal} borrado${tot.removedRemote + tot.removedLocal === 1 ? "" : "s"}`);
+      setAudioMsg(`✅ Audios al día${parts.length ? ` (${parts.join(", ")})` : ""}.${r.pending ? ` Faltan ${r.pending}; vuelve a tocar.` : ""}`);
+    }
+  };
 
   const toggleAuto = () => { patchCfg({ auto: cfg.auto === false }); refresh(); };
   const disconnect = () => { saveLocal(CFG_KEY, null); setCfg(null); setToken(""); setMsg("Desconectado. Tu respaldo en GitHub sigue ahí; aquí ya no se actualiza."); };
@@ -260,6 +288,16 @@ export function RespaldoTab({ onBack, onSyncNotes }) {
         </div>
       )}
 
+      {connected && onSyncAudios && (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <p className="focus-caption" style={{ margin: 0 }}><b>Audios en la nube</b></p>
+          <p className="fin-hint">Tus notas de voz se guardan solas en la carpeta <b>audios</b> de tu repositorio privado (unos segundos después de grabar). Si borras un audio aquí, se borra también allá. Si reinstalas la app, vuelven al conectar tu GitHub. En la PC los escuchas en <b>TDNight-Notas-PC</b>.</p>
+          <p className="fin-hint">En este teléfono: <b>{audioCount}</b> · En la nube: <b>{as.remoteCount}</b> ({(as.remoteBytes / 1048576).toFixed(1)} MB) · Última vez: <b>{ago(as.lastAt)}</b>{as.lastError ? <span style={{ color: "var(--coral)" }}> · {as.lastError}</span> : null}</p>
+          <button className="editor-btn primary" disabled={busy} onClick={syncAudiosNow}>Sincronizar audios ahora</button>
+          {audioMsg && <p className="fin-hint" style={{ color: audioMsg.startsWith("❌") ? "var(--coral)" : "var(--ink)" }}>{audioMsg}</p>}
+        </div>
+      )}
+
       <div className="note-editor" style={{ marginBottom: 16 }}>
         <p className="focus-caption" style={{ margin: 0 }}><b>Copia manual (sin cuentas)</b></p>
         <p className="fin-hint">Sirve como plan B. Guarda un archivo en Archivos/iCloud Drive o copia el texto y pégalo en la app Notas de Apple.</p>
@@ -268,7 +306,7 @@ export function RespaldoTab({ onBack, onSyncNotes }) {
         <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={restoreFromPaste}>Restaurar con el texto pegado</button>
       </div>
 
-      <p className="fin-hint">Incluye: notas, ideas, salud, finanzas, Calma, Arrancar, minijuegos y ajustes. <b>No incluye los audios</b> (pesan mucho).</p>
+      <p className="fin-hint">Incluye: notas, ideas, salud, finanzas, Calma, Arrancar, minijuegos y ajustes. Los <b>audios</b> se respaldan aparte (sección “Audios en la nube”), porque pesan mucho.</p>
     </>
   );
 }
