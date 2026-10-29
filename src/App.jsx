@@ -11,10 +11,14 @@ import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
 import { RespaldoTab, RESPALDO_CSS, autoBackupIfDue } from "./Respaldo";
 import { syncNotes } from "./notesSync";
 import { syncAudios } from "./audioSync";
+import { TDLogo } from "./Logo";
+import { CierreTab, CIERRE_CSS } from "./Cierre";
+import { LIST_TEMPLATES } from "./Plantillas";
+import { DISTRAE_GAMES, DISTRAE_CSS } from "./Distraerte";
 import { ATENCION_GAMES, ATENCION_CATEGORY, ATENCION_CSS } from "./Atencion";
 
 // Juegos de "Para clases y pláticas" primero, luego los de siempre.
-const ALL_GAMES = [...ATENCION_GAMES, ...GAMES];
+const ALL_GAMES = [...ATENCION_GAMES, ...GAMES, ...DISTRAE_GAMES];
 const ALL_GAME_CATEGORIES = [ATENCION_CATEGORY, ...GAME_CATEGORIES];
 
 // Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
@@ -1074,6 +1078,18 @@ export default function App() {
 
   const removeAudioNote = (id) => { mutateAudios((prev) => prev.filter((n) => n.id !== id)); };
 
+  // Lista (checklist) nueva en Notas; la usa "Cierre del día" para "lo que se queda para mañana".
+  const saveChecklistNote = (title, items, label) => {
+    const now = Date.now();
+    verifyRef.current.notes = true;
+    setNotes((ns) => [{
+      id: now, title: String(title || "Lista").slice(0, 80), body: "", color: "none", label: label || "",
+      pinned: false, archived: false, type: "checklist",
+      items: (items || []).map((text, i) => ({ id: now + i + 1, text: String(text), done: false })),
+      createdAt: now, updatedAt: now, escala: "", tempo: "", beatRef: "",
+    }, ...ns]);
+  };
+
   // Los minijuegos de "Para clases y pláticas" guardan sus apuntes como una nota normal en Notas › Escuela.
   const saveClassNote = (title, body) => {
     const now = Date.now();
@@ -1421,6 +1437,14 @@ export default function App() {
       : n)));
   };
 
+  // Plantillas de lista (Plantillas.js): rellenan título, elementos y categoría de una nota nueva.
+  const applyTemplate = (t) => {
+    const base = Date.now();
+    setNoteDraftTitle(t.title);
+    setNoteDraftType("checklist");
+    setNoteDraftItems(t.items.map((text, i) => ({ id: base + i + Math.random(), text, done: false })));
+    if (t.label) setNoteDraftLabel(t.label);
+  };
   const addDraftItem = () => setNoteDraftItems((its) => [...its, { id: Date.now() + Math.random(), text: "", done: false }]);
   const updateDraftItem = (id, text) => setNoteDraftItems((its) => its.map((it) => (it.id === id ? { ...it, text } : it)));
   const toggleDraftItemDone = (id) => setNoteDraftItems((its) => its.map((it) => (it.id === id ? { ...it, done: !it.done } : it)));
@@ -1808,6 +1832,8 @@ export default function App() {
           flex-direction: column;
         }
 
+        .home-head { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+        .home-head .greeting, .home-head .subline { margin-top: 0; }
         .greeting {
           font-family: 'Fraunces', serif;
           font-size: 22px;
@@ -1882,6 +1908,8 @@ export default function App() {
 
         ${GAMES_CSS}
         ${ATENCION_CSS}
+        ${DISTRAE_CSS}
+        ${CIERRE_CSS}
         ${CALMA_CSS}
         ${FINANZAS_CSS}
         ${ARRANQUE_CSS}
@@ -2095,8 +2123,13 @@ export default function App() {
         <div className="screen">
           {tab === "inicio" && (
             <>
-              <p className="greeting">{greeting.title}</p>
-              <p className="subline">{greeting.sub}</p>
+              <div className="home-head">
+                <TDLogo size={46} />
+                <div>
+                  <p className="greeting">{greeting.title}</p>
+                  <p className="subline">{greeting.sub}</p>
+                </div>
+              </div>
 
               <div className="step-card">
                 {celebrate && (
@@ -2196,6 +2229,11 @@ export default function App() {
                   <HeartPulse size={20} />
                   <span className="shortcut-title">Salud</span>
                   <span className="shortcut-sub">meds, comidas, ejercicio</span>
+                </button>
+                <button className="shortcut-card" onClick={() => setTab("cierre")}>
+                  <Moon size={20} />
+                  <span className="shortcut-title">Cierre del día</span>
+                  <span className="shortcut-sub">victorias y lo de mañana</span>
                 </button>
                 <button className="shortcut-card" onClick={() => setTab("finanzas")}>
                   <Wallet size={20} />
@@ -2357,6 +2395,13 @@ export default function App() {
                       onChange={(e) => setNoteDraftTitle(e.target.value)}
                     />
 
+                    {!editingNoteId && !noteDraftTitle.trim() && !noteDraftBody.trim() && noteDraftItems.every((i) => !String(i.text || "").trim()) && (
+                      <div className="tpl-row">
+                        <span className="tpl-label">Empieza con una plantilla</span>
+                        <div className="tpl-chips">{LIST_TEMPLATES.map((t) => (<button key={t.id} className="tpl-chip" onClick={() => applyTemplate(t)}>{t.emoji} {t.title}</button>))}</div>
+                      </div>
+                    )}
+
                     {noteDraftType === "texto" ? (
                       <div className="keep-body-row">
                         <textarea
@@ -2509,6 +2554,7 @@ export default function App() {
           {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
           {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
+          {tab === "cierre" && <CierreTab onBack={() => setTab("inicio")} onSaveChecklist={saveChecklistNote} />}
 
           {tab === "captura" && (
             <>
