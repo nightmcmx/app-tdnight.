@@ -12,6 +12,7 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, Sparkles, Plus, Trash2 } from "lucide-react";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { loadLocal, saveLocal } from "./helpers";
+import { loadHoy } from "./Dia3";
 
 const LOG_KEY = "tdnight_cierre_log";
 const CFG_KEY = "tdnight_cierre_cfg";
@@ -53,6 +54,7 @@ export function CierreTab({ onBack, onSaveChecklist }) {
   const [saveList, setSaveList] = useState(true);
   const [remembered, setRemembered] = useState(null);
   const [showAll, setShowAll] = useState(false);
+  const doneToday = loadHoy().items.filter((i) => i.done).map((i) => i.text); // lo que cumpliste en "Mi día en 3"
 
   const startWizard = () => {
     const w = todayEntry ? [...todayEntry.wins, "", "", ""].slice(0, Math.max(3, todayEntry.wins.length)) : ["", "", ""];
@@ -97,6 +99,7 @@ export function CierreTab({ onBack, onSaveChecklist }) {
             <p className="greeting">¿Qué sí hiciste hoy?</p>
             <p className="subline">Lo que sea cuenta: lo pequeño también.</p>
             <div className="vc-inputs">{wins.map((w, i) => (<input key={i} className="vc-input" placeholder={i === 0 ? "Una cosa que sí salió…" : "Otra (opcional)"} value={w} maxLength={140} onChange={(e) => setWins(wins.map((x, k) => (k === i ? e.target.value : x)))} />))}</div>
+            {doneToday.length > 0 && (<><p className="fin-hint" style={{ margin: "0 0 6px" }}>Hoy cumpliste (toca para sumarlo):</p><div className="vc-chips">{doneToday.map((t) => (<button key={t} className="vc-chip" onClick={() => addSuggestion(t)}>✓ {t}</button>))}</div></>)}
             <div className="vc-chips">{SUGGESTIONS.map((s) => (<button key={s} className="vc-chip" onClick={() => addSuggestion(s)}>{s}</button>))}</div>
             <button className="editor-btn primary" onClick={() => setStep(2)}>Siguiente</button>
           </>

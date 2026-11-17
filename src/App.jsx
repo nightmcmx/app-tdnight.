@@ -14,6 +14,8 @@ import { syncAudios } from "./audioSync";
 import { TDLogo } from "./Logo";
 import { CierreTab, CIERRE_CSS } from "./Cierre";
 import { LIST_TEMPLATES } from "./Plantillas";
+import { PausaTab, PAUSA_CSS } from "./Pausa";
+import { HoyCard, HOY_CSS } from "./Dia3";
 import { DISTRAE_GAMES, DISTRAE_CSS } from "./Distraerte";
 import { ATENCION_GAMES, ATENCION_CATEGORY, ATENCION_CSS } from "./Atencion";
 
@@ -52,6 +54,7 @@ import {
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
   Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle, Maximize2,
   ChevronDown, ChevronUp, Heart, Rocket, Cloud,
+  Hand,
 } from "lucide-react";
 
 // Súbele este número cada vez que compiles una versión nueva —
@@ -1910,6 +1913,8 @@ export default function App() {
         ${ATENCION_CSS}
         ${DISTRAE_CSS}
         ${CIERRE_CSS}
+        ${PAUSA_CSS}
+        ${HOY_CSS}
         ${CALMA_CSS}
         ${FINANZAS_CSS}
         ${ARRANQUE_CSS}
@@ -2189,7 +2194,14 @@ export default function App() {
                 );
               })()}
 
+              <HoyCard onGo={(t) => setTab(t)} />
+
               <div className="shortcuts-grid">
+                <button className="shortcut-card" onClick={() => setTab("pausa")}>
+                  <Hand size={20} />
+                  <span className="shortcut-title">Pausa consciente</span>
+                  <span className="shortcut-sub">antes de entrar a una app</span>
+                </button>
                 <button className="shortcut-card" onClick={() => setTab("calma")}>
                   <Heart size={20} />
                   <span className="shortcut-title">Calma</span>
@@ -2554,6 +2566,7 @@ export default function App() {
           {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
           {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
+          {tab === "pausa" && <PausaTab onBack={() => setTab("inicio")} onGo={(t) => setTab(t)} />}
           {tab === "cierre" && <CierreTab onBack={() => setTab("inicio")} onSaveChecklist={saveChecklistNote} />}
 
           {tab === "captura" && (
