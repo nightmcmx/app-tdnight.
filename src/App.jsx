@@ -18,6 +18,8 @@ import { PausaTab, PAUSA_CSS } from "./Pausa";
 import { HoyCard, HOY_CSS } from "./Dia3";
 import { DISTRAE_GAMES, DISTRAE_CSS } from "./Distraerte";
 import { ATENCION_GAMES, ATENCION_CATEGORY, ATENCION_CSS } from "./Atencion";
+import { AsistenteTab, ASIST_CSS } from "./asistente/Asistente";
+import { iniciarSegundoPlano } from "./asistente/segundoPlano";
 
 // Juegos de "Para clases y pláticas" primero, luego los de siempre.
 const ALL_GAMES = [...ATENCION_GAMES, ...GAMES, ...DISTRAE_GAMES];
@@ -54,7 +56,7 @@ import {
   Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
   Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle, Maximize2,
   ChevronDown, ChevronUp, Heart, Rocket, Cloud,
-  Hand,
+  Hand, Bot,
 } from "lucide-react";
 
 // Súbele este número cada vez que compiles una versión nueva —
@@ -1081,6 +1083,12 @@ export default function App() {
 
   const removeAudioNote = (id) => { mutateAudios((prev) => prev.filter((n) => n.id !== id)); };
 
+  // Asistente offline: lee y cambia las notas por el mismo estado de siempre (con el aviso verde/rojo de guardado).
+  const asistenteNotas = {
+    lista: () => notesRef.current,
+    mutar: (fn) => { verifyRef.current.notes = true; setNotes(fn); },
+  };
+
   // Lista (checklist) nueva en Notas; la usa "Cierre del día" para "lo que se queda para mañana".
   const saveChecklistNote = (title, items, label) => {
     const now = Date.now();
@@ -1649,6 +1657,9 @@ export default function App() {
   // --- Notificaciones locales ---
   useEffect(() => { scheduleAllNotifications(); }, []);
 
+  // Asistente: aviso proactivo del día (máx. 2) y cola de pedidos hechos sin internet. Corre al abrir, al volver a la app y al regresar la red.
+  useEffect(() => iniciarSegundoPlano(), []);
+
   // --- Quick Actions de iOS (mantener presionado el ícono) ---
   // El lado nativo (SceneDelegate) despacha este evento con el nombre de la
   // pestaña como detail, ej: window.dispatchEvent(new CustomEvent("tdnight-shortcut", { detail: "captura" }))
@@ -1916,6 +1927,7 @@ export default function App() {
         ${PAUSA_CSS}
         ${HOY_CSS}
         ${CALMA_CSS}
+        ${ASIST_CSS}
         ${FINANZAS_CSS}
         ${ARRANQUE_CSS}
         ${RESPALDO_CSS}
@@ -2252,6 +2264,11 @@ export default function App() {
                   <span className="shortcut-title">Finanzas</span>
                   <span className="shortcut-sub">efectivo, tarjetas y gastos</span>
                 </button>
+                <button className="shortcut-card" onClick={() => setTab("asistente")}>
+                  <Bot size={20} />
+                  <span className="shortcut-title">Asistente</span>
+                  <span className="shortcut-sub">habla normal, sin internet</span>
+                </button>
               </div>
 
               <p className="build-tag">{APP_VERSION}</p>
@@ -2566,6 +2583,7 @@ export default function App() {
           {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
           {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
+          {tab === "asistente" && <AsistenteTab onBack={() => setTab("inicio")} onGo={(t) => setTab(t)} notas={asistenteNotas} onToast={showSaveToast} />}
           {tab === "pausa" && <PausaTab onBack={() => setTab("inicio")} onGo={(t) => setTab(t)} />}
           {tab === "cierre" && <CierreTab onBack={() => setTab("inicio")} onSaveChecklist={saveChecklistNote} />}
 
