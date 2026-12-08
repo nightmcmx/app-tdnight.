@@ -11,11 +11,13 @@ import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
 import { RespaldoTab, RESPALDO_CSS, autoBackupIfDue } from "./Respaldo";
 import { syncNotes } from "./notesSync";
 import { syncAudios } from "./audioSync";
-import { TDLogo } from "./Logo";
 import { CierreTab, CIERRE_CSS } from "./Cierre";
 import { LIST_TEMPLATES } from "./Plantillas";
 import { PausaTab, PAUSA_CSS } from "./Pausa";
-import { HoyCard, HOY_CSS } from "./Dia3";
+import { HOY_CSS } from "./Dia3";
+import Inicio, { INICIO_CSS } from "./Inicio";
+import { Tiles, ProgresoLista, AjustesSheet, IOS_CSS } from "./IosUI";
+import Pendientes, { PENDIENTES_CSS, migrarPendientes } from "./Pendientes";
 import { DISTRAE_GAMES, DISTRAE_CSS } from "./Distraerte";
 import { ATENCION_GAMES, ATENCION_CATEGORY, ATENCION_CSS } from "./Atencion";
 import { AsistenteTab, ASIST_CSS } from "./asistente/Asistente";
@@ -51,17 +53,19 @@ function buildWidgetPayload(notes) {
   return { total: live.length, notes: list };
 }
 import {
-  Home, Mic, Timer as TimerIcon, Sparkles, Check, Shuffle, Play, Pause, RotateCcw,
-  Trash2, Send, Moon, Sun, Brain, Eye, Calculator, StickyNote, ArrowLeft, Plus,
-  Search, Zap, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
-  Music2, GraduationCap, HeartPulse, Wallet, List, ListChecks, Undo2, AlertTriangle, Maximize2,
-  ChevronDown, ChevronUp, Heart, Rocket, Cloud,
-  Hand, Bot,
+  Home, Mic, Timer as TimerIcon, Sparkles, Check, Play, Pause, RotateCcw,
+  Trash2, Send, Eye, Calculator, StickyNote, ArrowLeft, Plus,
+  Search, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
+  List, ListChecks, Undo2, AlertTriangle, Maximize2,
+  ChevronDown, ChevronUp, Rocket, Hand, Bot,
 } from "lucide-react";
 
 // Súbele este número cada vez que compiles una versión nueva —
 // te ayuda a confirmar en el celular que estás probando el build correcto.
 const APP_VERSION = "TDNight v. 1.0";
+
+// Pestañas principales (barra inferior). Todo lo demás son pantallas internas que regresan a la pestaña de donde saliste.
+const MAIN_TABS = ["inicio", "captura", "enfoque", "progreso"];
 
 // ---------- Helpers ----------
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -302,140 +306,6 @@ function progressInfo(dateStr) {
   if (diff <= 0) return "Avanzaste hoy";
   if (diff === 1) return "Avanzaste ayer";
   return `Sin avance hace ${diff} días`;
-}
-
-// ===================================================================
-// MÚSICA / PRODUCCIÓN
-// ===================================================================
-function MusicaTab({ onBack }) {
-  const [projects, setProjects] = useState(() => loadLocal("unpaso_music_projects", []));
-  useEffect(() => { saveLocal("unpaso_music_projects", projects); }, [projects]);
-  useEffect(() => { scheduleAllNotifications(); }, [projects]);
-
-  const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
-  const [deadline, setDeadline] = useState("");
-
-  const addProject = () => {
-    if (!name.trim()) return;
-    setProjects((p) => [{ id: Date.now(), name: name.trim(), deadline: deadline || null, lastProgress: null }, ...p]);
-    setName(""); setDeadline(""); setShowForm(false);
-  };
-
-  const markProgress = (id) => setProjects((p) => p.map((x) => (x.id === id ? { ...x, lastProgress: todayISO() } : x)));
-  const deleteProject = (id) => setProjects((p) => p.filter((x) => x.id !== id));
-
-  return (
-    <>
-      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
-      <p className="greeting">Producción</p>
-      <p className="subline">Tus proyectos musicales, sin perderles la pista.</p>
-
-      {!showForm ? (
-        <button className="new-note-btn" onClick={() => setShowForm(true)}><Plus size={16} /> Nuevo proyecto</button>
-      ) : (
-        <div className="note-editor" style={{ marginBottom: 16 }}>
-          <input className="note-title-input" placeholder="Nombre del proyecto" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="note-title-input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-          <div className="note-editor-actions">
-            <button className="editor-btn ghost" onClick={() => setShowForm(false)}>Cancelar</button>
-            <button className="editor-btn primary" onClick={addProject}>Guardar</button>
-          </div>
-        </div>
-      )}
-
-      <div className="notes-list">
-        {projects.length === 0 && <p className="empty-state">Todavía no tienes proyectos musicales aquí.</p>}
-        {projects.map((p) => {
-          const dl = deadlineInfo(p.deadline);
-          const prog = progressInfo(p.lastProgress);
-          return (
-            <div className="task-card" key={p.id}>
-              <div className="task-card-head">
-                <span className="task-card-title">{p.name}</span>
-                <button className="task-delete-btn" onClick={() => deleteProject(p.id)} aria-label="Eliminar"><Trash2 size={14} /></button>
-              </div>
-              {dl && <span className={`task-chip ${dl.urgent ? "urgent" : ""}`}>{dl.text}</span>}
-              <span className="task-chip">{prog}</span>
-              <button className="task-progress-btn" onClick={() => markProgress(p.id)}>Marcar avance hoy</button>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-// ===================================================================
-// UNIVERSIDAD
-// ===================================================================
-function UniversidadTab({ onBack }) {
-  const [tasks, setTasks] = useState(() => loadLocal("unpaso_uni_tasks", []));
-  useEffect(() => { saveLocal("unpaso_uni_tasks", tasks); }, [tasks]);
-  useEffect(() => { scheduleAllNotifications(); }, [tasks]);
-
-  const [showForm, setShowForm] = useState(false);
-  const [title, setTitle] = useState("");
-  const [subject, setSubject] = useState("");
-  const [dueDate, setDueDate] = useState("");
-
-  const addTask = () => {
-    if (!title.trim()) return;
-    setTasks((t) => [{ id: Date.now(), title: title.trim(), subject: subject.trim(), dueDate: dueDate || null, done: false }, ...t]);
-    setTitle(""); setSubject(""); setDueDate(""); setShowForm(false);
-  };
-
-  const toggleTask = (id) => setTasks((t) => t.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
-  const deleteTask = (id) => setTasks((t) => t.filter((x) => x.id !== id));
-
-  const sorted = [...tasks].sort((a, b) => {
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    if (!a.dueDate) return 1;
-    if (!b.dueDate) return -1;
-    return a.dueDate.localeCompare(b.dueDate);
-  });
-
-  return (
-    <>
-      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
-      <p className="greeting">Universidad</p>
-      <p className="subline">Tus tareas y entregas, todas en un lugar.</p>
-
-      {!showForm ? (
-        <button className="new-note-btn" onClick={() => setShowForm(true)}><Plus size={16} /> Nueva tarea</button>
-      ) : (
-        <div className="note-editor" style={{ marginBottom: 16 }}>
-          <input className="note-title-input" placeholder="Nombre de la tarea" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <input className="note-label-input" placeholder="Materia (opcional)" value={subject} onChange={(e) => setSubject(e.target.value)} />
-          <input className="note-title-input" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          <div className="note-editor-actions">
-            <button className="editor-btn ghost" onClick={() => setShowForm(false)}>Cancelar</button>
-            <button className="editor-btn primary" onClick={addTask}>Guardar</button>
-          </div>
-        </div>
-      )}
-
-      <div className="notes-list">
-        {sorted.length === 0 && <p className="empty-state">No tienes tareas pendientes.</p>}
-        {sorted.map((t) => {
-          const dl = deadlineInfo(t.dueDate);
-          return (
-            <div className={`task-card ${t.done ? "done" : ""}`} key={t.id}>
-              <div className="task-card-head">
-                <button className={`task-check ${t.done ? "checked" : ""}`} onClick={() => toggleTask(t.id)} aria-label="Completar">
-                  {t.done ? <Check size={14} /> : null}
-                </button>
-                <span className="task-card-title">{t.title}</span>
-                <button className="task-delete-btn" onClick={() => deleteTask(t.id)} aria-label="Eliminar"><Trash2 size={14} /></button>
-              </div>
-              {t.subject && <span className="task-chip">{t.subject}</span>}
-              {dl && !t.done && <span className={`task-chip ${dl.urgent ? "urgent" : ""}`}>{dl.text}</span>}
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
 }
 
 // ===================================================================
@@ -912,6 +782,12 @@ async function scheduleAllNotifications() {
 
 export default function App() {
   const [tab, setTab] = useState("inicio");
+  const [backTab, setBackTab] = useState("inicio"); // a dónde regresa "Atrás" en las pantallas internas
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Navega recordando la pestaña principal de origen (si sales de una pestaña principal a una pantalla interna).
+  const go = (t) => { if (MAIN_TABS.includes(tab) && !MAIN_TABS.includes(t)) setBackTab(tab); setTab(t); };
+  const goBack = () => setTab(backTab);
+  useEffect(() => { migrarPendientes(); }, []); // importa lo que ya tenías en Universidad/Producción a "tdnight_pendientes" (una sola vez)
   const [greeting] = useState(() => pickRandom(GREETINGS));
   const [dark, setDark] = useState(() => loadLocal("tdnight_dark_v2", true));
 
@@ -1669,6 +1545,7 @@ export default function App() {
     const handler = (e) => {
       const key = String(e.detail || "");
       if (!key) return;
+      setBackTab("inicio");
       if (key === "juegos") { setGameView("menu"); setTab("minijuegos"); }
       else if (key === "nuevaNota") { setTab("notas"); openNewNote(); }
       else if (key.startsWith("nota:")) {
@@ -1715,7 +1592,7 @@ export default function App() {
   useEffect(() => { saveLocal("tdnight_dark_v2", dark); }, [dark]);
   // Que el fondo detrás de la app (rebote al deslizar, bordes, barra de estado) también sea morado.
   useEffect(() => {
-    const bg = dark ? "#0B0617" : "#E9E0FA";
+    const bg = dark ? "#0D0914" : "#E9E0FA";
     document.documentElement.style.background = bg;
     document.body.style.background = bg;
     let m = document.querySelector('meta[name="theme-color"]');
@@ -1756,6 +1633,8 @@ export default function App() {
     };
   }, []);
 
+  const navActive = MAIN_TABS.includes(tab) ? tab : backTab;
+
   return (
     <div className={`page ${dark ? "dark" : ""}`}>
       {saveToast && (
@@ -1764,8 +1643,6 @@ export default function App() {
         </div>
       )}
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Sora:wght@400;500;600;700&display=swap');
-
         :root {
           --paper: #F5F0FF;
           --ink: #1E1236;
@@ -1779,31 +1656,39 @@ export default function App() {
           --surface: #FFFFFF;
           --accent-strong: #5B21B6;
           --backdrop: #E9E0FA;
+          --ios-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+          --cream: #F4F1EA;
+          --cream-ink: #140E21;
+          --hairline: rgba(30, 18, 54, 0.08);
+          --bar-bg: rgba(245, 240, 255, 0.78);
         }
 
         .page.dark {
-          --paper: #130B24;
+          --paper: #0D0914;
           --ink: #EEE7FF;
-          --ink-soft: #B3A6D6;
-          --sage: #7C3AED;
+          --ink-soft: #9B92B0;
+          --sage: #7C3CF8;
           --sage-dark: #5B21B6;
           --coral: #FF7A9C;
           --mist: #CDBEF2;
           --amber: #F2C879;
           --line: rgba(196,181,253,0.18);
-          --surface: #1E1335;
+          --surface: #171222;
           --accent-strong: #C4B5FD;
-          --backdrop: #0B0617;
+          --backdrop: #0D0914;
+          --hairline: rgba(255, 255, 255, 0.07);
+          --bar-bg: rgba(13, 9, 20, 0.72);
         }
 
         * { box-sizing: border-box; }
+        :where(.page) :is(button, input, textarea, select) { font-family: inherit; }
 
         .page {
           height: 100dvh;
           width: 100%;
           overflow: hidden;
           background: var(--backdrop);
-          font-family: 'Sora', sans-serif;
+          font-family: var(--ios-font);
           color: var(--ink);
           transition: background 0.3s ease, color 0.3s ease;
         }
@@ -1819,23 +1704,6 @@ export default function App() {
           transition: background 0.3s ease, border-color 0.3s ease;
         }
 
-        .theme-toggle {
-          position: absolute;
-          top: max(16px, env(safe-area-inset-top));
-          right: max(16px, env(safe-area-inset-right));
-          width: 34px;
-          height: 34px;
-          border-radius: 50%;
-          border: 1px solid var(--line);
-          background: var(--surface);
-          color: var(--ink);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          z-index: 6;
-          transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
-        }
 
         .screen {
           flex: 1;
@@ -1845,11 +1713,14 @@ export default function App() {
           display: flex;
           flex-direction: column;
         }
+        /* Inicio: deja sitio a la cabecera fija (80px + zona segura). */
+        .screen.has-hdr { padding-top: calc(env(safe-area-inset-top, 0px) + 88px); }
+        /* Pestañas principales: la Tab Bar flota (translúcida + blur) y el contenido pasa por debajo. */
+        .phone.overlay-nav .screen { padding-bottom: calc(49px + env(safe-area-inset-bottom, 0px) + 20px); }
+        .phone.overlay-nav .navbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 
-        .home-head { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
-        .home-head .greeting, .home-head .subline { margin-top: 0; }
         .greeting {
-          font-family: 'Fraunces', serif;
+          font-family: var(--ios-font);
           font-size: 22px;
           font-weight: 600;
           margin: 0 0 2px 0;
@@ -1862,36 +1733,10 @@ export default function App() {
           margin: 0 0 24px 0;
         }
 
-        .step-card {
-          background: var(--sage);
-          border-radius: 28px;
-          padding: 28px 24px;
-          color: #F7F4EC;
-          position: relative;
-          overflow: hidden;
-          flex-shrink: 0;
-        }
 
-        .step-eyebrow { font-size: 12px; opacity: 0.8; margin: 0 0 10px 0; }
-        .step-text { font-family: 'Fraunces', serif; font-size: 24px; line-height: 1.35; font-weight: 600; margin: 0 0 26px 0; }
-        .step-actions { display: flex; gap: 10px; }
 
-        .btn-done {
-          flex: 1; background: #F7F4EC; color: var(--sage-dark); border: none; border-radius: 16px;
-          padding: 14px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 15px;
-          display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
-        }
 
-        .btn-shuffle {
-          background: rgba(247,244,236,0.18); color: #F7F4EC; border: none; border-radius: 16px;
-          padding: 14px 16px; cursor: pointer; display: flex; align-items: center; justify-content: center;
-        }
 
-        .celebrate-overlay {
-          position: absolute; inset: 0; background: var(--sage-dark); display: flex; flex-direction: column;
-          align-items: center; justify-content: center; gap: 10px; animation: fadeIn 0.2s ease;
-        }
-        .celebrate-overlay span { font-family: 'Fraunces', serif; font-size: 20px; font-weight: 600; }
 
         @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
         @keyframes pop {
@@ -1900,25 +1745,8 @@ export default function App() {
           100% { transform: scale(1); opacity: 1; }
         }
 
-        .today-note { margin-top: 20px; font-size: 13px; color: var(--ink-soft); text-align: center; }
-        .today-note b { color: var(--ink); }
 
-        .shortcuts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 
-        .today-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
-        .today-card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-soft); margin: 0 0 2px 0; }
-        .today-card-row { display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 4px 0; font-family: 'Sora', sans-serif; font-size: 13px; color: var(--ink); cursor: pointer; text-align: left; }
-        .today-card-row svg { color: var(--accent-strong); flex-shrink: 0; }
-        .today-card-row.urgent svg { color: var(--coral); }
-        .today-card-row.urgent { color: var(--coral); }
-        .shortcut-card {
-          background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
-          padding: 16px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
-          cursor: pointer; text-align: left; font-family: 'Sora', sans-serif;
-        }
-        .shortcut-card svg { color: var(--accent-strong); }
-        .shortcut-title { font-size: 13.5px; font-weight: 600; color: var(--ink); }
-        .shortcut-sub { font-size: 11px; color: var(--ink-soft); }
 
         ${GAMES_CSS}
         ${ATENCION_CSS}
@@ -1926,6 +1754,9 @@ export default function App() {
         ${CIERRE_CSS}
         ${PAUSA_CSS}
         ${HOY_CSS}
+        ${INICIO_CSS}
+        ${IOS_CSS}
+        ${PENDIENTES_CSS}
         ${CALMA_CSS}
         ${ASIST_CSS}
         ${FINANZAS_CSS}
@@ -1936,14 +1767,14 @@ export default function App() {
         .subtab-row { display: flex; gap: 8px; margin-bottom: 16px; }
         .subtab-btn {
           flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-          padding: 10px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 13px;
+          padding: 10px 0; font-family: var(--ios-font); font-weight: 600; font-size: 13px;
           color: var(--ink-soft); cursor: pointer;
         }
         .subtab-btn.active { background: var(--sage-dark); color: #F7F4EC; border-color: var(--sage-dark); }
 
         .new-note-btn {
           display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--sage);
-          color: #F7F4EC; border: none; border-radius: 14px; padding: 12px 0; font-family: 'Sora', sans-serif;
+          color: #F7F4EC; border: none; border-radius: 14px; padding: 12px 0; font-family: var(--ios-font);
           font-weight: 600; font-size: 14px; cursor: pointer; margin-bottom: 14px;
         }
 
@@ -1967,11 +1798,11 @@ export default function App() {
 
         .notes-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
         .search-box { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; color: var(--ink-soft); }
-        .search-input { flex: 1; border: none; outline: none; background: transparent; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); }
+        .search-input { flex: 1; border: none; outline: none; background: transparent; font-family: var(--ios-font); font-size: 14px; color: var(--ink); }
         .search-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
         .view-toggle-btn { flex-shrink: 0; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
-        .save-toast { position: fixed; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 99999; border-radius: 14px; padding: 12px 14px; font-family: 'Sora', sans-serif; font-size: 13px; font-weight: 600; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,0.25); animation: saveToastIn 0.2s ease-out; }
+        .save-toast { position: fixed; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 99999; border-radius: 14px; padding: 12px 14px; font-family: var(--ios-font); font-size: 13px; font-weight: 600; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,0.25); animation: saveToastIn 0.2s ease-out; }
         .save-toast.ok { background: var(--sage-dark); color: #fff; }
         .save-toast.error { background: #B3261E; color: #fff; }
         @keyframes saveToastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
@@ -1998,37 +1829,37 @@ export default function App() {
         .mood-week-label { font-size: 9.5px; color: var(--ink-soft); text-transform: capitalize; }
 
         .note-editor { display: flex; flex-direction: column; gap: 10px; }
-        .note-title-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 600; color: var(--ink); outline: none; }
+        .note-title-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-family: var(--ios-font); font-size: 16px; font-weight: 600; color: var(--ink); outline: none; }
         .note-body-row { display: flex; gap: 8px; align-items: flex-start; }
-        .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); outline: none; }
+        .note-label-input { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 12px; font-family: var(--ios-font); font-size: 16px; color: var(--ink); outline: none; }
 
         /* Editor de notas estilo Google Keep */
         .keep-editor { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 10px; border-radius: 0; border: none; padding: 16px 20px; padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
         .keep-topbar { display: flex; align-items: center; justify-content: space-between; }
         .keep-topbar button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 4px; display: flex; }
         .keep-topbar .pin-btn.active { color: var(--ink); }
-        .keep-title-input { border: none; background: transparent; outline: none; font-family: 'Sora', sans-serif; font-size: 17px; font-weight: 700; color: var(--ink); padding: 0; }
+        .keep-title-input { border: none; background: transparent; outline: none; font-family: var(--ios-font); font-size: 17px; font-weight: 700; color: var(--ink); padding: 0; }
         .keep-title-input::placeholder { color: var(--ink-soft); opacity: 0.75; }
         .keep-body-row { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 auto; min-height: 45vh; }
-        .keep-body-input { flex: 1; border: none; background: transparent; outline: none; resize: none; align-self: stretch; height: auto; font-family: 'Sora', sans-serif; font-size: 16px; line-height: 1.5; color: var(--ink); padding: 0; min-height: 100%; }
+        .keep-body-input { flex: 1; border: none; background: transparent; outline: none; resize: none; align-self: stretch; height: auto; font-family: var(--ios-font); font-size: 16px; line-height: 1.5; color: var(--ink); padding: 0; min-height: 100%; }
         .keep-body-input::placeholder { color: var(--ink-soft); opacity: 0.75; }
-        .keep-more-toggle { display: flex; align-items: center; gap: 8px; align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-family: 'Sora', sans-serif; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
+        .keep-more-toggle { display: flex; align-items: center; gap: 8px; align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-family: var(--ios-font); font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
         .keep-more-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); flex-shrink: 0; }
 
         .keep-checklist-editor { display: flex; flex-direction: column; gap: 2px; }
         .keep-checklist-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
         .keep-checklist-row input[type="checkbox"] { accent-color: var(--sage-dark); flex-shrink: 0; }
-        .keep-checklist-item-input { flex: 1; border: none; background: transparent; padding: 2px 0; font-family: 'Sora', sans-serif; font-size: 14.5px; color: var(--ink); outline: none; }
+        .keep-checklist-item-input { flex: 1; border: none; background: transparent; padding: 2px 0; font-family: var(--ios-font); font-size: 14.5px; color: var(--ink); outline: none; }
         .keep-checklist-row .remove-item-btn { background: none; border: none; color: var(--ink-soft); opacity: 0.55; cursor: pointer; flex-shrink: 0; }
-        .keep-add-item { display: flex; align-items: center; gap: 6px; background: none; border: none; color: var(--ink-soft); font-family: 'Sora', sans-serif; font-size: 13.5px; cursor: pointer; padding: 7px 0; align-self: flex-start; }
+        .keep-add-item { display: flex; align-items: center; gap: 6px; background: none; border: none; color: var(--ink-soft); font-family: var(--ios-font); font-size: 13.5px; cursor: pointer; padding: 7px 0; align-self: flex-start; }
 
-        .keep-custom-label-input { flex-shrink: 0; width: 110px; border: 1px dashed var(--line); background: transparent; border-radius: 999px; padding: 6px 12px; font-family: 'Sora', sans-serif; font-size: 12px; color: var(--ink-soft); outline: none; }
+        .keep-custom-label-input { flex-shrink: 0; width: 110px; border: 1px dashed var(--line); background: transparent; border-radius: 999px; padding: 6px 12px; font-family: var(--ios-font); font-size: 12px; color: var(--ink-soft); outline: none; }
 
         .keep-music-fields { display: flex; flex-direction: column; gap: 8px; }
         .keep-music-row { display: flex; gap: 8px; }
         .keep-music-box { flex: 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 10px; }
         .keep-music-label { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink-soft); opacity: 0.85; margin-bottom: 2px; }
-        .keep-music-input { width: 100%; border: none; background: transparent; outline: none; font-family: 'Sora', sans-serif; font-size: 14px; color: var(--ink); padding: 0; }
+        .keep-music-input { width: 100%; border: none; background: transparent; outline: none; font-family: var(--ios-font); font-size: 14px; color: var(--ink); padding: 0; }
         .keep-music-input::placeholder { color: var(--ink-soft); opacity: 0.6; }
         .note-music-meta { font-size: 11px; color: var(--ink-soft); opacity: 0.85; margin-top: 4px; }
 
@@ -2038,8 +1869,8 @@ export default function App() {
         .keep-edited-label { font-size: 10.5px; color: var(--ink-soft); opacity: 0.75; padding-right: 4px; white-space: nowrap; }
 
         .keep-read-mode { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; padding: 28px 22px; padding-top: calc(28px + env(safe-area-inset-top, 0px)); padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
-        .keep-read-title { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 20px; color: var(--ink); margin: 0 0 16px; }
-        .keep-read-body { flex: 1; margin: 0; font-family: 'Sora', sans-serif; font-size: 24px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; }
+        .keep-read-title { font-family: var(--ios-font); font-weight: 700; font-size: 20px; color: var(--ink); margin: 0 0 16px; }
+        .keep-read-body { flex: 1; margin: 0; font-family: var(--ios-font); font-size: 24px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; }
         .keep-read-hint { text-align: center; font-size: 11px; color: var(--ink-soft); opacity: 0.7; padding-top: 18px; }
 
         .swatch-row { display: flex; gap: 9px; overflow-x: auto; padding: 2px 0; }
@@ -2047,13 +1878,13 @@ export default function App() {
         .swatch.selected { border-color: var(--ink); box-shadow: 0 0 0 2px var(--paper); }
 
         .note-editor-actions { display: flex; gap: 10px; margin-top: 4px; }
-        .editor-btn { flex: 1; border-radius: 14px; padding: 12px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; }
+        .editor-btn { flex: 1; border-radius: 14px; padding: 12px 0; font-family: var(--ios-font); font-weight: 600; font-size: 14px; cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; }
         .editor-btn.primary { background: var(--sage); color: #F7F4EC; }
         .editor-btn.ghost { background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); flex: 0 0 auto; padding: 12px 18px; }
 
         /* Captura */
         .capture-box { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 14px; display: flex; align-items: flex-end; gap: 10px; }
-        .capture-input { flex: 1; border: none; outline: none; resize: none; font-family: 'Sora', sans-serif; font-size: 16px; color: var(--ink); min-height: 22px; max-height: 90px; background: transparent; }
+        .capture-input { flex: 1; border: none; outline: none; resize: none; font-family: var(--ios-font); font-size: 16px; color: var(--ink); min-height: 22px; max-height: 90px; background: transparent; }
         .capture-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
 
         .icon-btn { border: none; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
@@ -2090,7 +1921,7 @@ export default function App() {
         .companion.breathing { animation: breathe 3.2s ease-in-out infinite; }
         @keyframes breathe { 0%, 100% { transform: scale(0.94); opacity: 0.75; } 50% { transform: scale(1.04); opacity: 1; } }
 
-        .time-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Fraunces', serif; font-size: 32px; font-weight: 600; color: var(--ink); }
+        .time-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--ios-font); font-size: 32px; font-weight: 600; color: var(--ink); }
 
         .focus-controls { display: flex; gap: 12px; }
         .round-btn { width: 56px; height: 56px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -2100,15 +1931,15 @@ export default function App() {
         .focus-caption { font-size: 13px; color: var(--ink-soft); text-align: center; max-width: 220px; }
 
         /* Progreso */
-        .progress-hero { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 24px; text-align: center; margin-bottom: 18px; }
-        .progress-number { font-family: 'Fraunces', serif; font-size: 42px; font-weight: 700; color: var(--accent-strong); }
+        .progress-hero { background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 20px; padding: 24px; text-align: center; margin-bottom: 18px; }
+        .progress-number { font-family: var(--ios-font); font-size: 42px; font-weight: 700; color: var(--accent-strong); }
         .dot-row { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
         .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
         .dot.filled { background: var(--coral); }
 
         .stat-row { display: flex; gap: 12px; }
-        .stat-card { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
-        .stat-value { font-family: 'Fraunces', serif; font-size: 22px; font-weight: 600; }
+        .stat-card { flex: 1; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 20px; padding: 16px; }
+        .stat-value { font-family: var(--ios-font); font-size: 22px; font-weight: 600; }
         .stat-label { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
 
         .affirm { margin-top: 20px; font-size: 13px; color: var(--ink-soft); text-align: center; line-height: 1.6; }
@@ -2124,160 +1955,38 @@ export default function App() {
         .task-check.checked { background: var(--sage); border-color: var(--sage); }
         .task-chip { display: inline-block; font-size: 11.5px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft); padding: 3px 10px; border-radius: 999px; align-self: flex-start; }
         .task-chip.urgent { background: rgba(255,122,156,0.15); border-color: var(--coral); color: var(--coral); }
-        .task-progress-btn { align-self: flex-start; background: var(--sage); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+        .task-progress-btn { align-self: flex-start; background: var(--sage); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: var(--ios-font); font-weight: 600; font-size: 12.5px; cursor: pointer; }
         .meal-time-row { display: flex; align-items: center; gap: 10px; }
 
-        .navbar { display: flex; flex-shrink: 0; border-top: 1px solid var(--line); background: var(--paper); padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px; }
-        .nav-btn { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; cursor: pointer; color: var(--ink-soft); font-size: 10.5px; font-family: 'Sora', sans-serif; }
+        .navbar { display: flex; flex-shrink: 0; padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left)); background: var(--bar-bg); border-top: 0.5px solid var(--hairline); }
+        .nav-btn { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 49px; padding: 4px 0; cursor: pointer; color: var(--ink-soft); font-size: 10px; font-weight: 500; }
         .nav-btn.active { color: var(--accent-strong); }
+
+        /* Tipografía nativa de iOS en TODA la app (va al final a propósito). Las pantallas internas aún declaran 'Fraunces'/'Sora'
+           (que ya no se descargan: la app funciona 100% sin conexión); esta regla las unifica sin editar cada archivo.
+           Se respeta el código/monoespaciado y cualquier elemento con font-family puesto en línea. */
+        .page, .page *:not(code):not(pre):not(kbd):not(samp):not([style*="font-family"]) { font-family: var(--ios-font) !important; }
       `}</style>
 
-      <div className="phone">
-        <button className="theme-toggle" onClick={() => setDark((d) => !d)} aria-label="Cambiar a modo claro u oscuro">
-          {dark ? <Sun size={16} /> : <Moon size={16} />}
-        </button>
-
-        <div className="screen">
+      <div className={`phone ${MAIN_TABS.includes(tab) ? "overlay-nav" : ""}`}>
+        <div className={`screen ${tab === "inicio" ? "has-hdr" : ""}`}>
           {tab === "inicio" && (
-            <>
-              <div className="home-head">
-                <TDLogo size={46} />
-                <div>
-                  <p className="greeting">{greeting.title}</p>
-                  <p className="subline">{greeting.sub}</p>
-                </div>
-              </div>
-
-              <div className="step-card">
-                {celebrate && (
-                  <div className="celebrate-overlay" style={{ animation: "pop 0.3s ease" }}>
-                    <Sparkles size={30} />
-                    <span>¡Bien hecho!</span>
-                  </div>
-                )}
-                <p className="step-eyebrow">{current.task}</p>
-                <p className="step-text">{current.step}</p>
-                <div className="step-actions">
-                  <button className="btn-done" onClick={markDone}><Check size={17} /> Hecho</button>
-                  <button className="btn-shuffle" onClick={shuffleStep} aria-label="Dame otro paso"><Shuffle size={17} /></button>
-                </div>
-              </div>
-
-              <p className="today-note">Pasos completados hoy: <b>{completedToday}</b>. No hay meta que cumplir, cada uno cuenta.</p>
-
-              {(() => {
-                const today = todayISO();
-                const mp = loadLocal("unpaso_music_projects", []);
-                const ut = loadLocal("unpaso_uni_tasks", []).filter((t) => !t.done);
-                const urgentItems = [
-                  ...mp.map((p) => ({ label: p.name, dl: deadlineInfo(p.deadline), tab: "musica" })),
-                  ...ut.map((t) => ({ label: t.title, dl: deadlineInfo(t.dueDate), tab: "universidad" })),
-                ].filter((x) => x.dl && x.dl.urgent).sort((a, b) => (a.dl.text > b.dl.text ? 1 : -1));
-
-                const meds = loadLocal("unpaso_medications", []);
-                const medLog = loadLocal("unpaso_med_log", {});
-                const medsPendingCount = meds.filter((m) => !(medLog[today] && medLog[today][m.id])).length;
-
-                const mealLog = loadLocal("unpaso_meal_log", {});
-                const mealsPendingCount = Object.keys(MEAL_LABELS).filter((meal) => !(mealLog[today] && mealLog[today][meal])).length;
-
-                const hasAnything = urgentItems.length > 0 || medsPendingCount > 0 || mealsPendingCount > 0;
-                if (!hasAnything) return null;
-
-                return (
-                  <div className="today-card">
-                    <p className="today-card-title">Hoy</p>
-                    {medsPendingCount > 0 && (
-                      <button className="today-card-row" onClick={() => setTab("salud")}>
-                        <HeartPulse size={15} /> {medsPendingCount} medicamento{medsPendingCount === 1 ? "" : "s"} pendiente{medsPendingCount === 1 ? "" : "s"}
-                      </button>
-                    )}
-                    {mealsPendingCount > 0 && (
-                      <button className="today-card-row" onClick={() => setTab("salud")}>
-                        <HeartPulse size={15} /> {mealsPendingCount} comida{mealsPendingCount === 1 ? "" : "s"} sin marcar
-                      </button>
-                    )}
-                    {urgentItems.length > 0 && (
-                      <button className="today-card-row urgent" onClick={() => setTab(urgentItems[0].tab)}>
-                        <Zap size={15} /> {urgentItems[0].label} — {urgentItems[0].dl.text.toLowerCase()}
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
-
-              <HoyCard onGo={(t) => setTab(t)} />
-
-              <div className="shortcuts-grid">
-                <button className="shortcut-card" onClick={() => setTab("pausa")}>
-                  <Hand size={20} />
-                  <span className="shortcut-title">Pausa consciente</span>
-                  <span className="shortcut-sub">antes de entrar a una app</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("calma")}>
-                  <Heart size={20} />
-                  <span className="shortcut-title">Calma</span>
-                  <span className="shortcut-sub">bajones, ansiedad, ayuda</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("respaldo")}>
-                  <Cloud size={20} />
-                  <span className="shortcut-title">Respaldo</span>
-                  <span className="shortcut-sub">copia de mis datos en la nube</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("arranque")}>
-                  <Rocket size={20} />
-                  <span className="shortcut-title">Arrancar</span>
-                  <span className="shortcut-sub">contra la procrastinación</span>
-                </button>
-                <button className="shortcut-card" onClick={() => { setGameView("menu"); setTab("minijuegos"); }}>
-                  <Brain size={20} />
-                  <span className="shortcut-title">Minijuegos</span>
-                  <span className="shortcut-sub">memoria y concentración</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("notas")}>
-                  <StickyNote size={20} />
-                  <span className="shortcut-title">Notas</span>
-                  <span className="shortcut-sub">tus pendientes</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("musica")}>
-                  <Music2 size={20} />
-                  <span className="shortcut-title">Producción</span>
-                  <span className="shortcut-sub">tus proyectos musicales</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("universidad")}>
-                  <GraduationCap size={20} />
-                  <span className="shortcut-title">Universidad</span>
-                  <span className="shortcut-sub">tareas y entregas</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("salud")}>
-                  <HeartPulse size={20} />
-                  <span className="shortcut-title">Salud</span>
-                  <span className="shortcut-sub">meds, comidas, ejercicio</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("cierre")}>
-                  <Moon size={20} />
-                  <span className="shortcut-title">Cierre del día</span>
-                  <span className="shortcut-sub">victorias y lo de mañana</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("finanzas")}>
-                  <Wallet size={20} />
-                  <span className="shortcut-title">Finanzas</span>
-                  <span className="shortcut-sub">efectivo, tarjetas y gastos</span>
-                </button>
-                <button className="shortcut-card" onClick={() => setTab("asistente")}>
-                  <Bot size={20} />
-                  <span className="shortcut-title">Asistente</span>
-                  <span className="shortcut-sub">habla normal, sin internet</span>
-                </button>
-              </div>
-
-              <p className="build-tag">{APP_VERSION}</p>
-            </>
+            <Inicio
+              subtitle={greeting.sub}
+              current={current}
+              celebrate={celebrate}
+              completedToday={completedToday}
+              onDone={markDone}
+              onShuffle={shuffleStep}
+              onGo={go}
+              onOpenSettings={() => setSettingsOpen(true)}
+              meals={{ labels: MEAL_LABELS, defaults: DEFAULT_MEAL_TIMES }}
+            />
           )}
 
           {tab === "minijuegos" && (
             <>
-              <button className="game-back" onClick={() => (gameView === "menu" ? setTab("inicio") : setGameView("menu"))}>
+              <button className="game-back" onClick={() => (gameView === "menu" ? goBack() : setGameView("menu"))}>
                 <ArrowLeft size={15} /> {gameView === "menu" ? "Inicio" : "Minijuegos"}
               </button>
 
@@ -2576,16 +2285,18 @@ export default function App() {
             </>
           )}
 
-          {tab === "musica" && <MusicaTab onBack={() => setTab("inicio")} />}
-          {tab === "universidad" && <UniversidadTab onBack={() => setTab("inicio")} />}
-          {tab === "salud" && <SaludTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
-          {tab === "calma" && <CalmaTab onBack={() => setTab("inicio")} />}
-          {tab === "respaldo" && <RespaldoTab onBack={() => setTab("inicio")} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
-          {tab === "arranque" && <ArranqueTab onBack={() => setTab("inicio")} onCalma={() => setTab("calma")} />}
-          {tab === "finanzas" && <FinanzasTab onBack={() => setTab("inicio")} />}
-          {tab === "asistente" && <AsistenteTab onBack={() => setTab("inicio")} onGo={(t) => setTab(t)} notas={asistenteNotas} onToast={showSaveToast} />}
-          {tab === "pausa" && <PausaTab onBack={() => setTab("inicio")} onGo={(t) => setTab(t)} />}
-          {tab === "cierre" && <CierreTab onBack={() => setTab("inicio")} onSaveChecklist={saveChecklistNote} />}
+          {(tab === "pendientes" || tab === "musica" || tab === "universidad") && (
+            <Pendientes key={tab} onBack={goBack} onCambio={scheduleAllNotifications}
+              categoriaInicial={tab === "musica" ? "Producción Musical" : tab === "universidad" ? "Universidad" : null} />
+          )}
+          {tab === "salud" && <SaludTab onBack={goBack} onCalma={() => setTab("calma")} />}
+          {tab === "calma" && <CalmaTab onBack={goBack} />}
+          {tab === "respaldo" && <RespaldoTab onBack={goBack} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
+          {tab === "arranque" && <ArranqueTab onBack={goBack} onCalma={() => setTab("calma")} />}
+          {tab === "finanzas" && <FinanzasTab onBack={goBack} />}
+          {tab === "asistente" && <AsistenteTab onBack={goBack} onGo={(t) => setTab(t)} notas={asistenteNotas} onToast={showSaveToast} />}
+          {tab === "pausa" && <PausaTab onBack={goBack} onGo={(t) => setTab(t)} />}
+          {tab === "cierre" && <CierreTab onBack={goBack} onSaveChecklist={saveChecklistNote} />}
 
           {tab === "captura" && (
             <>
@@ -2612,6 +2323,11 @@ export default function App() {
               </div>
               {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
 
+              <Tiles items={[
+                { icon: <StickyNote size={20} />, title: "Notas", sub: "tus pendientes", onClick: () => go("notas") },
+                { icon: <Bot size={20} />, title: "Asistente", sub: "habla normal, sin internet", onClick: () => go("asistente") },
+              ]} />
+
 
               {renderCapturedTab()}
             </>
@@ -2621,6 +2337,12 @@ export default function App() {
             <>
               <p className="greeting">Enfoque acompañado</p>
               <p className="subline">No estás solo mientras trabajas.</p>
+
+              <Tiles items={[
+                { icon: <Rocket size={20} />, title: "Arrancar", sub: "contra la procrastinación", onClick: () => go("arranque") },
+                { icon: <Hand size={20} />, title: "Pausa consciente", sub: "antes de entrar a una app", onClick: () => go("pausa") },
+              ]} />
+              <p className="ios-label">Temporizador</p>
 
               <div className="focus-wrap">
                 <div className="duration-chips">
@@ -2674,6 +2396,9 @@ export default function App() {
                 <div className="stat-card"><div className="stat-value">{capturedNotes.length}</div><div className="stat-label">ideas capturadas</div></div>
               </div>
 
+              <div className="ios-top-gap" />
+              <ProgresoLista onGo={go} onMinijuegos={() => { setGameView("menu"); go("minijuegos"); }} />
+
               <p className="affirm">Hoy avanzaste, aunque no se vea perfecto. Mañana hay otra oportunidad, no una deuda pendiente.</p>
 
               <p className="build-tag">{APP_VERSION}</p>
@@ -2682,11 +2407,21 @@ export default function App() {
         </div>
 
         <div className="navbar">
-          <button className={`nav-btn ${tab === "inicio" ? "active" : ""}`} onClick={() => setTab("inicio")}><Home size={19} />Inicio</button>
-          <button className={`nav-btn ${tab === "captura" ? "active" : ""}`} onClick={() => setTab("captura")}><Mic size={19} />Captura</button>
-          <button className={`nav-btn ${tab === "enfoque" ? "active" : ""}`} onClick={() => setTab("enfoque")}><TimerIcon size={19} />Enfoque</button>
-          <button className={`nav-btn ${tab === "progreso" ? "active" : ""}`} onClick={() => setTab("progreso")}><Sparkles size={19} />Progreso</button>
+          <button className={`nav-btn ${navActive === "inicio" ? "active" : ""}`} onClick={() => setTab("inicio")}><Home size={19} />Inicio</button>
+          <button className={`nav-btn ${navActive === "captura" ? "active" : ""}`} onClick={() => setTab("captura")}><Mic size={19} />Captura</button>
+          <button className={`nav-btn ${navActive === "enfoque" ? "active" : ""}`} onClick={() => setTab("enfoque")}><TimerIcon size={19} />Enfoque</button>
+          <button className={`nav-btn ${navActive === "progreso" ? "active" : ""}`} onClick={() => setTab("progreso")}><Sparkles size={19} />Progreso</button>
         </div>
+
+        {settingsOpen && (
+          <AjustesSheet
+            dark={dark}
+            version={APP_VERSION}
+            onToggleDark={() => setDark((d) => !d)}
+            onOpenRespaldo={() => { setSettingsOpen(false); go("respaldo"); }}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
       </div>
     </div>
   );

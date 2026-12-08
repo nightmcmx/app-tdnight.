@@ -1,9 +1,9 @@
 // TDNight · Asistente personal (v1.0): capas 1–2 offline + capa 4 en línea GRATIS (opcional, con tus claves en el Keychain).
 // Props: onBack(), onGo(tab), notas:{lista(), mutar(fn)}, onToast(ok, texto)
 import { useState, useEffect, useRef, useMemo } from "react";
-import { ArrowLeft, Send, Settings } from "lucide-react";
+import { ArrowLeft, Send, Settings, Plus, ChevronDown, Trash2 } from "lucide-react";
 import { crearMotor } from "./motor";
-import { K, leer, escribir, instantanea } from "./datos";
+import { K, leer, escribir, instantanea, cargarChats, upsertChat, activarChat, quitarChat, guardarChats, mensajesGuardables, tieneMensajeTuyo, tituloDeChat, idChatNuevo } from "./datos";
 import { patrones } from "./proactivo";
 import { avisosDeProactividad, programarAviso, cancelarAviso } from "./avisos";
 import { ejecutarEnLinea } from "./online/enrutador";
@@ -20,6 +20,13 @@ const CHIPS = [
 ];
 const SALUDOS = ["Hola 💜 Escríbeme normal, como hablas: “gasté 80 en pasaje”, “anota que…”, “ya me tomé la pastilla”.", "Aquí estoy 💜 Puedo anotar, registrar gastos, armar tu plan de hoy o ayudarte a arrancar.", "Hola. Dime qué traes y lo resolvemos paso a paso."];
 let mid = 0; const nid = () => `${Date.now()}-${++mid}`;
+const saludo = () => ({ id: nid(), rol: "a", texto: SALUDOS[Math.floor(Math.random() * SALUDOS.length)] });
+const cuando = (ts) => {
+  if (!ts) return ""; const d = new Date(ts), h = new Date(); const dia = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (dia === new Date(h.getFullYear(), h.getMonth(), h.getDate()).getTime()) return `hoy ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (dia === new Date(h.getFullYear(), h.getMonth(), h.getDate() - 1).getTime()) return "ayer";
+  return d.toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+};
 
 // Muestra la respuesta "escribiéndose" (CapacitorHttp no hace streaming: llega completa).
 function Tecleo({ texto, activo, onTick }) {
@@ -36,6 +43,11 @@ export function AsistenteTab({ onBack, onGo, notas, onToast }) {
   const refs = useRef({ notas, onGo, onToast }); refs.current = { notas, onGo, onToast };
   const [conexion, setConexion] = useState(typeof navigator === "undefined" ? true : navigator.onLine !== false);
   const [cfg, setCfg] = useState(cfgOnline); const [ajustes, setAjustes] = useState(false);
+  // Conversaciones: el historial vive en K.historial; K.chat sigue siendo el espejo de la que está abierta.
+  const inicial = useMemo(() => { const est = cargarChats(); const act = est.items.find((c) => c.id === est.activo); return { est, id: act ? act.id : idChatNuevo(), msgs: act && act.msgs.length ? act.msgs.slice(-30) : [saludo()] }; }, []);
+  const [chats, setChats] = useState(inicial.est); const chatsRef = useRef(inicial.est);
+  const [chatId, setChatId] = useState(inicial.id); const [msgs, setMsgs] = useState(inicial.msgs);
+  const [panel, setPanel] = useState(false); const [aBorrar, setABorrar] = useState(null); const avisoHist = useRef(false);
   const motor = useMemo(() => crearMotor({
     ahora: () => new Date(),
     notas: { lista: () => refs.current.notas.lista(), mutar: (fn) => refs.current.notas.mutar(fn) },
@@ -47,18 +59,22 @@ export function AsistenteTab({ onBack, onGo, notas, onToast }) {
       hayClaves: async () => Object.values(await estadoLlaves(ORDEN_PROVEEDORES)).some(Boolean),
       ejecutar: (p) => ejecutarEnLinea(p), encolar, quitar: quitarDeCola,
     },
-  }), []);
-  const [msgs, setMsgs] = useState(() => {
-    const g = leer(K.chat, []);
-    return Array.isArray(g) && g.length ? g.slice(-30) : [{ id: nid(), rol: "a", texto: SALUDOS[Math.floor(Math.random() * SALUDOS.length)] }];
-  });
+  }), [chatId]);
   const [texto, setTexto] = useState(""); const [ocupado, setOcupado] = useState(false);
   const lista = useRef(null); const timerAuto = useRef(null);
   const cfgAvisos = leer(K.cfg, { avisos: true });
   const [avisosOn, setAvisosOn] = useState(cfgAvisos.avisos !== false);
 
-  // Guarda el chat (texto y fuentes, 30 mensajes). Los mensajes de crisis NO se guardan.
-  useEffect(() => { escribir(K.chat, msgs.filter((m) => !m.efimero).slice(-30).map((m) => ({ id: m.id, rol: m.rol, texto: String(m.texto).slice(0, 4000), ...(m.fuentes && m.fuentes.length ? { fuentes: m.fuentes } : {}), ...(m.meta ? { meta: m.meta } : {}) }))); }, [msgs]);
+// Guarda el chat abierto (texto y fuentes, 30 mensajes) y lo sube al historial. Los mensajes de crisis NO se guardan.
+  const aplica = (est) => { const r = guardarChats(est); chatsRef.current = r.estado; setChats(r.estado); return r; };
+  useEffect(() => {
+    const guard = mensajesGuardables(msgs);
+    escribir(K.chat, guard); // espejo de la conversación abierta (como antes)
+    const prev = chatsRef.current; const sig = upsertChat(prev, { id: chatId, msgs: guard });
+    if (sig !== prev) { const r = aplica(sig); if (!r.ok && !avisoHist.current) { avisoHist.current = true; if (refs.current.onToast) refs.current.onToast(false, "❌ No pude guardar el historial de chats"); } }
+  }, [msgs, chatId]);
+  // Primera vez con historial: la conversación única de antes (migrada en cargarChats) se escribe de una vez.
+  useEffect(() => { if (leer(K.historial, null) === null && chatsRef.current.items.length) aplica(chatsRef.current); }, []);
   const baja = () => { const el = lista.current; if (el) el.scrollTop = el.scrollHeight; };
   useEffect(baja, [msgs, ocupado]);
   useEffect(() => () => clearTimeout(timerAuto.current), []);
@@ -86,6 +102,24 @@ export function AsistenteTab({ onBack, onGo, notas, onToast }) {
     agrega({ rol: "a", texto: r.texto, botones: r.botones, efimero: !!r.crisis, fuentes: r.fuentes, meta: r.meta, avisos: r.avisos, tecleo: !!r.enLinea });
     if (r.abrirAuto) { clearTimeout(timerAuto.current); timerAuto.current = setTimeout(() => onGo(r.abrirAuto), 1800); }
   };
+  // ----- conversaciones: nueva, cambiar y eliminar (bloqueadas mientras llega una respuesta, para no mezclar chats) -----
+  const cierraPanel = () => { clearTimeout(timerAuto.current); setTexto(""); setABorrar(null); setPanel(false); };
+  function nuevoChat() {
+    if (ocupado) return; cierraPanel();
+    if (!tieneMensajeTuyo(msgs)) return; // ya estás en una conversación nueva
+    aplica(activarChat(chatsRef.current, null)); setChatId(idChatNuevo()); setMsgs([saludo()]);
+  }
+  function abrirChat(id) {
+    if (ocupado) return; cierraPanel(); if (id === chatId) return;
+    const c = chatsRef.current.items.find((x) => x.id === id); if (!c) return;
+    aplica(activarChat(chatsRef.current, id)); setChatId(id); setMsgs(c.msgs.slice(-30));
+  }
+  function borrarChat(id) {
+    if (ocupado) return;
+    if (aBorrar !== id) { setABorrar(id); return; } // primer toque: pide confirmar
+    setABorrar(null); aplica(quitarChat(chatsRef.current, id));
+    if (id === chatId) { setChatId(idChatNuevo()); setMsgs([saludo()]); }
+  }
   async function enviar(t, mostrar = true) {
     const limpio = String(t || "").trim(); if (!limpio || ocupado) return;
     clearTimeout(timerAuto.current); setOcupado(true); setTexto("");
@@ -117,6 +151,26 @@ export function AsistenteTab({ onBack, onGo, notas, onToast }) {
         <button className="asi-bell" onClick={() => setAjustes(true)} aria-label="Ajustes del asistente"><Settings size={15} /></button>
         <button className={`asi-bell ${avisosOn ? "on" : ""}`} onClick={alternarAvisos} aria-label="Avisos del asistente">{avisosOn ? "🔔" : "🔕"}</button>
       </div>
+      <div className="asi-chatwrap">
+        <div className="asi-chatbar">
+          <button className="asi-chatsel" onClick={() => { setPanel((p) => !p); setABorrar(null); }} aria-expanded={panel} aria-label="Conversaciones guardadas">
+            <span className="asi-chatname">{tituloDeChat(msgs)}</span><span className="asi-chatcount">{chats.items.length}</span><ChevronDown size={15} className={panel ? "up" : ""} />
+          </button>
+          <button className="asi-new" onClick={nuevoChat} disabled={ocupado} aria-label="Nueva conversación"><Plus size={15} /> Nuevo</button>
+        </div>
+        {panel && (
+          <div className="asi-panel" role="dialog" aria-label="Conversaciones">
+            {chats.items.length === 0 && <p className="asi-panel-vacio">Todavía no hay conversaciones guardadas. Se guardan solas en cuanto escribes.</p>}
+            {[...chats.items].sort((a, b) => b.actualizado - a.actualizado).map((c) => (
+              <div key={c.id} className={`asi-chatrow ${c.id === chatId ? "on" : ""}`}>
+                <button className="asi-chatopen" onClick={() => abrirChat(c.id)} disabled={ocupado}><b>{c.titulo}</b><small>{cuando(c.actualizado)} · {c.msgs.length} mensajes</small></button>
+                <button className={`asi-chatdel ${aBorrar === c.id ? "sure" : ""}`} onClick={() => borrarChat(c.id)} disabled={ocupado} aria-label={aBorrar === c.id ? `Confirmar: borrar ${c.titulo}` : `Eliminar ${c.titulo}`}>{aBorrar === c.id ? "¿Borrar?" : <Trash2 size={15} />}</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {panel && <div className="asi-panel-bg" onClick={() => { setPanel(false); setABorrar(null); }} />}
       <div className="asi-list" ref={lista}>
         {msgs.map((m, i) => (
           <div key={m.id} className={`asi-row ${m.rol}`}>
@@ -181,5 +235,24 @@ export const ASIST_CSS = `
         .asi-input input { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 18px; padding: 12px 14px; font-family: 'Sora', sans-serif; font-size: 15px; }
         .asi-input input:focus { outline: none; border-color: var(--accent-strong); }
         .asi-send { width: 46px; border-radius: 16px; border: none; background: var(--sage); color: #F7F4EC; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .asi-chatwrap { position: relative; z-index: 6; flex-shrink: 0; }
+        .asi-chatbar { display: flex; gap: 8px; }
+        .asi-chatsel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 12px; color: var(--ink); font-size: 13px; cursor: pointer; text-align: left; }
+        .asi-chatname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .asi-chatcount { background: rgba(124,60,248,0.2); color: var(--accent-strong); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; }
+        .asi-chatsel svg { color: var(--ink-soft); transition: transform 0.15s ease; flex-shrink: 0; }
+        .asi-chatsel svg.up { transform: rotate(180deg); }
+        .asi-new { height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 4px; background: var(--sage); color: #F4F1EA; border: none; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .asi-new:disabled, .asi-chatopen:disabled, .asi-chatdel:disabled { opacity: 0.45; cursor: default; }
+        .asi-panel-bg { position: absolute; inset: 0; z-index: 5; }
+        .asi-panel { position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: 52vh; overflow-y: auto; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.45); padding: 4px; -webkit-overflow-scrolling: touch; }
+        .asi-panel-vacio { margin: 0; padding: 14px; font-size: 13px; color: var(--ink-soft); text-align: center; }
+        .asi-chatrow { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+        .asi-chatrow.on { background: rgba(124,60,248,0.16); }
+        .asi-chatopen { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; background: none; border: none; color: var(--ink); text-align: left; padding: 9px 10px; cursor: pointer; }
+        .asi-chatopen b { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .asi-chatopen small { font-size: 11.5px; color: var(--ink-soft); }
+        .asi-chatdel { flex-shrink: 0; min-width: 44px; height: 40px; padding: 0 10px; background: none; border: none; border-radius: 10px; color: var(--ink-soft); font-size: 12.5px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .asi-chatdel.sure { background: rgba(255,107,107,0.16); color: var(--coral); }
         .asi-home { text-align: left; }
 ` + AJUSTES_CSS;

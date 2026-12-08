@@ -12,11 +12,14 @@ import { ArrowLeft, Cloud, Copy } from "lucide-react";
 import { loadLocal, saveLocal } from "./helpers";
 import { notesSyncInfo } from "./notesSync";
 import { audioSyncInfo } from "./audioSync";
+import { K, fusionarChats } from "./asistente/datos";
 
 const CFG_KEY = "tdnight_backup_cfg";
 const FILE_PATH = "tdnight-respaldo.json";
+// Se respalda todo lo que empiece con estos prefijos. Eso incluye el historial de conversaciones del Asistente (K.historial = "tdnight_asist_historial").
+// Las claves de las IA NUNCA se respaldan: viven en el Keychain (o, solo en navegador, en "td_llave_web_*", que ni siquiera entra por prefijo).
 const INCLUDE = ["unpaso_", "tdnight_"];
-const EXCLUDE = ["tdnight_backup_", "tdnight_pre_restore", "tdnight_notes_sync", "tdnight_audio_sync"];
+const EXCLUDE = ["tdnight_backup_", "tdnight_pre_restore", "tdnight_notes_sync", "tdnight_audio_sync", "tdnight_llave_"];
 const MIN_AUTO_MS = 15 * 60 * 1000;
 const ERR_TOAST_MS = 6 * 60 * 60 * 1000;
 
@@ -113,6 +116,11 @@ export async function autoBackupIfDue() {
   return r;
 }
 
+// El historial del Asistente se MEZCLA por conversación (gana la más reciente): restaurar no borra los chats que ya tienes en este teléfono.
+function fusionaHistorial(localTxt, remotoTxt) {
+  try { return JSON.stringify(fusionarChats(JSON.parse(localTxt || "null"), JSON.parse(remotoTxt))); } catch (e) { return remotoTxt; }
+}
+
 // Aplica un respaldo: guarda antes una copia de seguridad local y recarga la app.
 function applyBackup(backup) {
   if (!backup || backup.app !== "tdnight" || !backup.data || typeof backup.data !== "object") throw new Error("Ese archivo no parece un respaldo de TDNight.");
@@ -120,7 +128,7 @@ function applyBackup(backup) {
   const before = collectBackup();
   try { ls.setItem("tdnight_pre_restore", JSON.stringify(before)); } catch (e) { /* si no cabe, seguimos */ }
   Object.entries(backup.data).forEach(([k, v]) => {
-    if (INCLUDE.some((p) => k.startsWith(p)) && !EXCLUDE.some((p) => k.startsWith(p)) && typeof v === "string") ls.setItem(k, v);
+    if (INCLUDE.some((p) => k.startsWith(p)) && !EXCLUDE.some((p) => k.startsWith(p)) && typeof v === "string") ls.setItem(k, k === K.historial ? fusionaHistorial(ls.getItem(k), v) : v);
   });
   // Olvida el estado de la última sincronización de notas: así, las notas más nuevas que el respaldo
   // NO se toman como "borradas por ti" (se recuperan de la nube en vez de borrarse allá).

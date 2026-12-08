@@ -11,6 +11,7 @@ export const K = {
   animo: "unpaso_mood_log", sueno: "unpaso_sleep_log", musica: "unpaso_music_projects", uni: "unpaso_uni_tasks",
   hoy: "tdnight_hoy", arranque: "tdnight_arranque_log", calmaPlan: "tdnight_calma_plan", calmaLog: "tdnight_calma_log",
   cfg: "tdnight_asist_cfg", chat: "tdnight_asist_chat", avisos: "tdnight_asist_avisos",
+  historial: "tdnight_asist_historial", // todas las conversaciones guardadas (Respaldo la incluye por su prefijo tdnight_)
 };
 export const CATEGORIAS_GASTO = ["Pasajes", "Pagos de Fer", "Compras tontas", "Urgencias", "Otro"]; // igual que Finanzas.jsx
 export const HORAS_COMIDA = { desayuno: "08:00", comida: "14:00", cena: "20:30" };
@@ -130,4 +131,70 @@ export function instantanea(now = new Date()) {
     musica: leer(K.musica, []), uni: leer(K.uni, []), animo: leer(K.animo, []), sueno: leer(K.sueno, []), gastos: leer(K.gastos, []),
     hoy: loadHoy(), arranque: leer(K.arranque, []),
   };
+}
+
+// ---------- Conversaciones del Asistente (historial) ----------
+// Estado: { activo: id | null, items: [{ id, titulo, creado, actualizado, msgs }] }.
+//  • "tdnight_asist_chat" (K.chat) sigue siendo el espejo de la conversación abierta, como siempre (motor.js y lo demás no cambian).
+//  • K.historial guarda TODAS. Una conversación solo se guarda cuando ya tiene algo tuyo (no se llenan chats vacíos de saludos).
+//  • Los mensajes de crisis (efimero) nunca se guardan, igual que antes.
+export const MAX_CHATS = 25;
+export const MSGS_POR_CHAT = 30;
+
+export const idChatNuevo = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const mensajesGuardables = (msgs) => (Array.isArray(msgs) ? msgs : []).filter((m) => m && !m.efimero).slice(-MSGS_POR_CHAT)
+  .map((m) => ({ id: m.id, rol: m.rol, texto: String(m.texto).slice(0, 4000), ...(m.fuentes && m.fuentes.length ? { fuentes: m.fuentes } : {}), ...(m.meta ? { meta: m.meta } : {}) }));
+export const tieneMensajeTuyo = (msgs) => (Array.isArray(msgs) ? msgs : []).some((m) => m && m.rol === "u");
+export function tituloDeChat(msgs) {
+  const u = (Array.isArray(msgs) ? msgs : []).find((m) => m && m.rol === "u" && String(m.texto || "").trim());
+  if (!u) return "Conversación nueva";
+  const t = String(u.texto).replace(/\s+/g, " ").trim(); return t.length > 42 ? `${t.slice(0, 41)}…` : t;
+}
+
+const itemValido = (c) => c && typeof c.id === "string" && c.id && Array.isArray(c.msgs);
+export function normalizarChats(raw) {
+  const items = raw && Array.isArray(raw.items) ? raw.items.filter(itemValido).map((c) => ({
+    id: c.id, titulo: String(c.titulo || tituloDeChat(c.msgs)), creado: Number(c.creado) || 0, actualizado: Number(c.actualizado) || Number(c.creado) || 0, msgs: c.msgs.filter((m) => m && m.rol && m.id),
+  })) : [];
+  return { activo: raw && typeof raw.activo === "string" && items.some((c) => c.id === raw.activo) ? raw.activo : null, items };
+}
+// Lee el historial. Si todavía no existe, convierte la conversación única de antes (K.chat) en la primera del historial.
+export function cargarChats(ahora = Date.now()) {
+  const raw = leer(K.historial, null);
+  if (raw && typeof raw === "object") return normalizarChats(raw);
+  const viejo = leer(K.chat, []);
+  if (Array.isArray(viejo) && tieneMensajeTuyo(viejo)) {
+    const id = idChatNuevo(); const msgs = mensajesGuardables(viejo);
+    return { activo: id, items: [{ id, titulo: tituloDeChat(msgs), creado: ahora, actualizado: ahora, msgs }] };
+  }
+  return { activo: null, items: [] };
+}
+// Pura: devuelve el MISMO objeto si no hay nada que cambiar (así no se escribe de más).
+// Recibe SIEMPRE los mensajes ya filtrados (mensajesGuardables): si un mensaje de crisis desaparece, desaparece también del historial,
+// y si la conversación se queda sin nada tuyo, se elimina por completo (no queda ni rastro).
+export function upsertChat(est, { id, msgs, ahora = Date.now() }) {
+  const ex = est.items.find((c) => c.id === id);
+  if (!tieneMensajeTuyo(msgs)) return ex ? quitarChat(est, id) : est;
+  const mismoContenido = ex && ex.msgs.length === msgs.length && ex.msgs.every((m, i) => m.id === msgs[i].id);
+  if (mismoContenido) return est.activo === id ? est : { ...est, activo: id }; // solo abrirla no la sube en la lista
+  const item = { id, titulo: tituloDeChat(msgs), creado: ex ? ex.creado : ahora, actualizado: ahora, msgs };
+  return { activo: id, items: ex ? est.items.map((c) => (c.id === id ? item : c)) : [item, ...est.items] };
+}
+export const activarChat = (est, id) => (est.activo === id ? est : { ...est, activo: id });
+export const quitarChat = (est, id) => ({ activo: est.activo === id ? null : est.activo, items: est.items.filter((c) => c.id !== id) });
+const recientes = (items) => [...items].sort((a, b) => b.actualizado - a.actualizado);
+// Une dos historiales (restaurar un respaldo NO borra las conversaciones que ya tenías): por id, gana la más reciente.
+export function fusionarChats(local, remoto) {
+  const a = normalizarChats(local), b = normalizarChats(remoto); const por = new Map();
+  [...a.items, ...b.items].forEach((c) => { const x = por.get(c.id); if (!x || c.actualizado > x.actualizado) por.set(c.id, c); });
+  const items = recientes([...por.values()]).slice(0, MAX_CHATS);
+  const activo = [a.activo, b.activo].find((id) => id && items.some((c) => c.id === id)) || null;
+  return { activo, items };
+}
+// Guarda (con tope de MAX_CHATS: se va la más vieja que no sea la abierta) y comprueba. { ok, error, estado }
+export function guardarChats(est) {
+  let items = recientes(est.items);
+  while (items.length > MAX_CHATS) { const i = [...items].reverse().findIndex((c) => c.id !== est.activo); if (i < 0) break; items.splice(items.length - 1 - i, 1); }
+  const estado = { activo: est.activo, items };
+  return { ...escribir(K.historial, estado), estado };
 }

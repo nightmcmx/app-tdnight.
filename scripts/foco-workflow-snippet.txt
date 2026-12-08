@@ -1,0 +1,19 @@
+      - name: Integrar Foco (puente nativo + widget "Mi foco")
+        id: foco
+        continue-on-error: true
+        run: |
+          gem list -i xcodeproj > /dev/null 2>&1 || sudo gem install xcodeproj --no-document
+          ruby scripts/add_focus_integration.rb
+
+      # (opcional) después de compilar: confirma que el widget quedó dentro del .app
+      - name: Verificar Foco en el .app
+        if: always()
+        continue-on-error: true
+        run: |
+          APPEX=$(find . -type d -name "TDNightWidget.appex" 2>/dev/null | head -1)
+          if [ -z "$APPEX" ]; then echo "- ⚠️ Foco: no hay TDNightWidget.appex en esta compilación" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if strings "$APPEX/TDNightWidget" | grep -q "TDNightFocusWidget"; then
+            echo "- ✅ Foco: el widget \"Mi foco\" quedó compilado dentro de la app" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- ⚠️ Foco: el widget está, pero SIN \"Mi foco\" (revisa los avisos del paso Integrar Foco)" >> "$GITHUB_STEP_SUMMARY"
+          fi

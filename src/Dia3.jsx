@@ -8,6 +8,7 @@
 // ===================================================================
 import { useState, useEffect } from "react";
 import { loadLocal, saveLocal } from "./helpers";
+import { publicarFoco } from "./widgetBridge";
 
 const KEY = "tdnight_hoy";
 const MAX = 3;
@@ -41,7 +42,11 @@ export function buildSuggestions(items, carry) {
 
 export function HoyCard({ onGo }) {
   const [state, setState] = useState(loadHoy);
-  useEffect(() => { saveLocal(KEY, state); }, [state]);
+  useEffect(() => {
+    saveLocal(KEY, state);
+    // Widget "Mi foco" (iOS): deja "Mi día en 3" en el App Group cada vez que cambia. En navegador no hace nada.
+    publicarFoco({ dia: state.dateISO, dia3: state.items.map((i) => ({ id: String(i.id), texto: i.text, hecho: !!i.done })) });
+  }, [state]);
   const [text, setText] = useState("");
   const [showMin, setShowMin] = useState(false);
   const { items } = state;
@@ -83,8 +88,8 @@ export function HoyCard({ onGo }) {
         <div className="hy-chips">{suggestions.map((s) => (<button key={s.text} className="hy-chip" onClick={() => add(s.text)}>{s.text} <small>· {s.tag}</small></button>))}</div>
       )}
       <div className="hy-actions">
-        {items.length === 0 && <button className="hy-link" onClick={() => setShowMin(!showMin)}>Hoy voy con lo mínimo</button>}
-        {items.some((i) => !i.done) && onGo && <button className="hy-link" onClick={() => onGo("arranque")}>🚀 Arrancar con el primero</button>}
+        {items.length === 0 && <button className="hy-pill" onClick={() => setShowMin(!showMin)}>Hoy voy con lo mínimo</button>}
+        {items.some((i) => !i.done) && onGo && <button className="hy-pill" onClick={() => onGo("arranque")}>🚀 Arrancar con el primero</button>}
       </div>
       {showMin && items.length === 0 && (
         <div className="hy-min">
@@ -99,26 +104,27 @@ export function HoyCard({ onGo }) {
 
 export const HOY_CSS = `
         /* Mi día en 3 */
-        .hy-card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 14px 16px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
-        .hy-head { display: flex; justify-content: space-between; align-items: center; font-family: 'Fraunces', serif; font-size: 17px; color: var(--ink); }
-        .hy-count { font-family: 'Sora', sans-serif; font-size: 12px; color: var(--accent-strong); background: rgba(124,58,237,0.2); border-radius: 999px; padding: 2px 10px; }
+        .hy-card { background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+        .hy-head { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 600; color: var(--ink); }
+        .hy-count { font-size: 12px; font-weight: 600; color: var(--accent-strong); background: rgba(124,60,248,0.2); border-radius: 999px; padding: 2px 10px; }
         .hy-sub { font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); margin: 0; }
         .hy-item { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink); }
         .hy-item span { flex: 1; word-break: break-word; }
         .hy-item.done span { text-decoration: line-through; opacity: 0.5; }
-        .hy-check { width: 26px; height: 26px; border-radius: 9px; border: 2px solid var(--line); background: none; color: #F7F4EC; font-weight: 700; cursor: pointer; flex-shrink: 0; }
-        .hy-item.done .hy-check { background: var(--sage); border-color: var(--accent-strong); }
+        .hy-check { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--ink-soft); background: none; color: var(--cream); font-weight: 700; cursor: pointer; flex-shrink: 0; padding: 0; }
+        .hy-item.done .hy-check { background: var(--sage); border-color: var(--sage); }
         .hy-x { background: none; border: none; color: var(--ink-soft); cursor: pointer; opacity: 0.6; padding: 4px; }
         .hy-add { display: flex; gap: 8px; }
-        .hy-input { flex: 1; background: var(--paper); border: 1px solid var(--line); color: var(--ink); border-radius: 14px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 13.5px; }
+        .hy-input { flex: 1; min-width: 0; background: var(--paper); border: 0.5px solid var(--hairline); color: var(--ink); border-radius: 12px; padding: 11px 12px; font-size: 16px; }
         .hy-input:focus { outline: none; border-color: var(--accent-strong); }
-        .hy-plus { width: 42px; border-radius: 14px; border: none; background: var(--sage); color: #F7F4EC; font-size: 18px; cursor: pointer; }
+        .hy-plus { width: 44px; border-radius: 12px; border: none; background: var(--sage); color: var(--cream); font-size: 18px; cursor: pointer; }
         .hy-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-        .hy-chip { background: var(--paper); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 6px 11px; font-family: 'Sora', sans-serif; font-size: 12px; cursor: pointer; text-align: left; }
+        .hy-chip { background: var(--paper); border: 0.5px solid var(--hairline); color: var(--ink); border-radius: 999px; padding: 6px 11px; font-size: 12px; cursor: pointer; text-align: left; }
         .hy-chip small { color: var(--accent-strong); }
-        .hy-actions { display: flex; gap: 14px; flex-wrap: wrap; }
-        .hy-link { background: none; border: none; color: var(--accent-strong); font-family: 'Sora', sans-serif; font-size: 12.5px; text-decoration: underline; cursor: pointer; padding: 2px 0; }
+        .hy-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .hy-pill { background: rgba(124,60,248,0.18); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border: none; color: var(--accent-strong); font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; padding: 0 14px; min-height: 36px; border-radius: 999px; }
+        .hy-pill:active { opacity: 0.7; }
         .hy-win { margin: 0; font-size: 13.5px; color: var(--accent-strong); font-weight: 600; }
-        .hy-min { display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
-        .hy-add-btn { align-self: flex-start; background: var(--sage-dark); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: 'Sora', sans-serif; font-size: 13px; cursor: pointer; }
+        .hy-min { display: flex; flex-direction: column; gap: 6px; border-top: 0.5px solid var(--hairline); padding-top: 10px; }
+        .hy-add-btn { align-self: flex-start; background: var(--sage); color: var(--cream); border: none; border-radius: 999px; padding: 0 16px; min-height: 36px; font-size: 13px; font-weight: 600; cursor: pointer; }
 `;
