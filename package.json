@@ -10,17 +10,16 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "capacitor-voice-recorder": "^7.0.6",
     "@capacitor-community/speech-recognition": "^7.0.1",
     "@capacitor/core": "^8.5.2",
     "@capacitor/ios": "^8.5.2",
     "@capacitor/local-notifications": "^8.3.1",
+    "capacitor-secure-storage-plugin": "^0.11.0",
     "capacitor-voice-recorder": "^7.0.6",
     "localforage": "^1.10.0",
     "lucide-react": "^1.45.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
-    "capacitor-secure-storage-plugin": "^0.14.2",
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.2",
