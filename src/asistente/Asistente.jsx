@@ -216,7 +216,7 @@ export const ASIST_CSS = `
         .asi-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
         .asi-title b { font-family: 'Fraunces', serif; font-size: 18px; color: var(--ink); }
         .asi-title span { font-size: 11px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .asi-mode { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; height: 34px; padding: 0 9px; font-family: 'Sora', sans-serif; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+        .asi-mode { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; height: 34px; padding: 0 9px; font-family: var(--ios-font); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
         .asi-mode.forzado { border-color: var(--accent-strong); color: var(--accent-strong); }
         .asi-bell { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; width: 34px; height: 34px; font-size: 15px; cursor: pointer; opacity: 0.7; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
         .asi-bell.on { opacity: 1; }
@@ -233,13 +233,13 @@ export const ASIST_CSS = `
         .asi-meta { font-size: 11px; color: var(--ink-soft); }
         .asi-aviso { font-size: 11.5px; color: var(--ink-soft); font-style: italic; }
         .asi-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-        .asi-btn { background: var(--paper); border: 1px solid var(--accent-strong); color: var(--accent-strong); border-radius: 999px; padding: 7px 13px; font-family: 'Sora', sans-serif; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; }
+        .asi-btn { background: var(--paper); border: 1px solid var(--accent-strong); color: var(--accent-strong); border-radius: 999px; padding: 7px 13px; font-family: var(--ios-font); font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; }
         .asi-btn.undo { border-color: var(--line); color: var(--ink-soft); }
         .asi-btn.tel { background: var(--sage-dark); color: #F7F4EC; border-color: var(--sage-dark); }
         .asi-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; -webkit-overflow-scrolling: touch; flex-shrink: 0; }
-        .asi-chip { flex-shrink: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 7px 12px; font-family: 'Sora', sans-serif; font-size: 12px; cursor: pointer; white-space: nowrap; }
+        .asi-chip { flex-shrink: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 7px 12px; font-family: var(--ios-font); font-size: 12px; cursor: pointer; white-space: nowrap; }
         .asi-input { display: flex; gap: 8px; flex-shrink: 0; }
-        .asi-input input { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 18px; padding: 12px 14px; font-family: 'Sora', sans-serif; font-size: 15px; }
+        .asi-input input { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 18px; padding: 12px 14px; font-family: var(--ios-font); font-size: 15px; }
         .asi-input input:focus { outline: none; border-color: var(--accent-strong); }
         .asi-send { width: 46px; border-radius: 16px; border: none; background: var(--sage); color: #F7F4EC; cursor: pointer; display: flex; align-items: center; justify-content: center; }
         .asi-chatwrap { position: relative; z-index: 6; flex-shrink: 0; }
