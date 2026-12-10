@@ -29,15 +29,63 @@ export function loadHoy() {
 export function buildSuggestions(items, carry) {
   const have = new Set(items.map((i) => i.text.trim().toLowerCase()));
   const out = [];
+  const hoy = todayISO();
+  const hora = new Date().getHours();
+
+  // Lo de ayer que quedó pendiente
   carry.forEach((t) => out.push({ text: t, tag: "de ayer" }));
+
+  // Checar ánimo reciente (últimos 3 días)
+  const animoLog = loadLocal("unpaso_mood_log", []) || [];
+  const animoRec = animoLog.filter((a) => a && a.dateISO && daysFromToday(a.dateISO) >= -3).slice(0, 4);
+  const promAnimo = animoRec.length ? animoRec.reduce((s, a) => s + a.value, 0) / animoRec.length : null;
+  const animoBajo = promAnimo !== null && promAnimo <= 2.5;
+
+  // Checar sueño de anoche
+  const suenoLog = loadLocal("unpaso_sleep_log", []) || [];
+  const suenoBajo = suenoLog[0] && Number(suenoLog[0].hours) < 5.5;
+
+  // Día suave: si ánimo o sueño están bajos, primero lo básico
+  if ((animoBajo || suenoBajo) && hora >= 7) {
+    const razon = suenoBajo ? `${suenoLog[0].hours}h de sueño` : "ánimo bajo";
+    const basico = "Agua, comer algo y una sola cosa";
+    if (!have.has(basico.toLowerCase())) out.push({ text: basico, tag: razon });
+  }
+
+  // Medicamentos pendientes (si ya es de mañana)
+  if (hora >= 7) {
+    const meds = loadLocal("unpaso_medications", []) || [];
+    const medLog = loadLocal("unpaso_med_log", {}) || {};
+    const medsPend = meds.filter((m) => m && m.name && !(medLog[hoy] && medLog[hoy][m.id]));
+    if (medsPend.length) {
+      const med = medsPend[0];
+      const texto = `Tomar ${med.name}`;
+      if (!have.has(texto.toLowerCase())) out.push({ text: texto, tag: `a las ${med.time || "su hora"}` });
+    }
+  }
+
+  // Tareas de universidad (top 2 por fecha; solo 1 si el ánimo está bajo)
   const tasks = (loadLocal("unpaso_uni_tasks", []) || []).filter((t) => t && !t.done && t.title);
   tasks.sort((a, b) => (a.dueDate || "9999") < (b.dueDate || "9999") ? -1 : 1);
-  tasks.slice(0, 2).forEach((t) => out.push({ text: t.title, tag: t.dueDate ? dueText(t.dueDate) : "escuela" }));
+  tasks.slice(0, animoBajo ? 1 : 2).forEach((t) => out.push({ text: t.title, tag: t.dueDate ? dueText(t.dueDate) : "escuela" }));
+
+  // Proyectos de música (si hay ánimo bajo, sugiere algo suave)
   const projects = (loadLocal("unpaso_music_projects", []) || []).filter((p) => p && p.name);
   projects.sort((a, b) => (a.deadline || "9999") < (b.deadline || "9999") ? -1 : 1);
-  if (projects[0]) out.push({ text: `Avanzar “${projects[0].name}”`, tag: projects[0].deadline ? dueText(projects[0].deadline) : "música" });
+  if (projects[0]) {
+    const p = projects[0];
+    const texto = animoBajo ? `5 min en "${p.name}" (solo arrancar)` : `Avanzar "${p.name}"`;
+    out.push({ text: texto, tag: p.deadline ? dueText(p.deadline) : "música" });
+  }
+
+  // Deduplicar y limitar a 6 sugerencias
   const seen = new Set();
-  return out.filter((s) => { const k = s.text.trim().toLowerCase(); if (have.has(k) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 5);
+  return out.filter((s) => {
+    const k = s.text.trim().toLowerCase();
+    if (have.has(k) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 6);
 }
 
 export function HoyCard({ onGo }) {
