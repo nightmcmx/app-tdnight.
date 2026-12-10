@@ -136,7 +136,6 @@ export default function Inicio({ subtitle, current, celebrate, completedToday, o
       <div className="ini-body">
         <div>
             <section className={`step-card ${celebrate ? "celebrating" : ""}`}>
-            )}
             <p className="step-eyebrow">{current.task}</p>
             <p className="step-text">{current.step}</p>
             <div className="step-actions">
