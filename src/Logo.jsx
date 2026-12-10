@@ -34,7 +34,7 @@ export function TDLogo({ size = 40, className = "", title = "TDNight" }) {
       <g mask={`url(#${ids.cres})`}>
         <rect width="1024" height="1024" fill={`url(#${ids.moon})`} />
       </g>
-      <circle cx="712" cy="372" r="92" fill={`url(#${ids.orb})`} />
+      <circle cx="700" cy="365" r="86" fill={`url(#${ids.orb})`} />
     </svg>
   );
 }
