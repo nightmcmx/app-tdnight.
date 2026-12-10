@@ -1,0 +1,84 @@
+name: Generar icono iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  icon:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Pillow
+        run: python3 -m pip install pillow
+
+      - name: Generar AppIcon.appiconset desde 1024
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from PIL import Image
+
+          src = Path("src/assets/tdnight-icon-1024.png")
+          appicon = Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          contents = appicon / "Contents.json"
+
+          if not src.exists():
+              raise SystemExit("No existe src/assets/tdnight-icon-1024.png")
+
+          if not contents.exists():
+              raise SystemExit("No existe ios/App/App/Assets.xcassets/AppIcon.appiconset/Contents.json")
+
+          img = Image.open(src).convert("RGBA")
+
+          # iOS App Icons no deben tener transparencia.
+          bg = Image.new("RGBA", img.size, (17, 19, 38, 255))
+          bg.alpha_composite(img)
+          img = bg.convert("RGB")
+
+          data = json.loads(contents.read_text(encoding="utf-8"))
+
+          def parse_size(s):
+              # "20x20" -> 20
+              return float(s.split("x")[0])
+
+          def parse_scale(s):
+              # "2x" -> 2
+              return int(s.replace("x", ""))
+
+          made = 0
+          for item in data.get("images", []):
+              filename = item.get("filename")
+              size = item.get("size")
+              scale = item.get("scale")
+              if not filename or not size or not scale:
+                  continue
+
+              px = int(round(parse_size(size) * parse_scale(scale)))
+              out = appicon / filename
+
+              resized = img.resize((px, px), Image.Resampling.LANCZOS)
+              resized.save(out, "PNG", optimize=True)
+              print(f"{filename}: {px}x{px}")
+              made += 1
+
+          # Asegura el marketing icon si el Contents.json lo usa sin filename raro.
+          marketing = appicon / "Icon-App-1024x1024@1x.png"
+          if not marketing.exists():
+              img.resize((1024, 1024), Image.Resampling.LANCZOS).save(marketing, "PNG", optimize=True)
+
+          print(f"Iconos generados: {made}")
+          PY
+
+      - name: Commit iconos
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add src/assets/tdnight-icon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset
+          git commit -m "design: actualizar icono de TDNight" || echo "sin cambios"
+          git push
