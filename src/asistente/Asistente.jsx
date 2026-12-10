@@ -1,7 +1,7 @@
 // TDNight · Asistente personal (v1.0): capas 1–2 offline + capa 4 en línea GRATIS (opcional, con tus claves en el Keychain).
 // Props: onBack(), onGo(tab), notas:{lista(), mutar(fn)}, onToast(ok, texto)
 import { useState, useEffect, useRef, useMemo } from "react";
-import { ArrowLeft, Send, Settings, Plus, ChevronDown, Trash2 } from "lucide-react";
+import { ArrowLeft, Send, Settings, Plus, ChevronDown, Trash2, Bell, BellOff } from "lucide-react";
 import { crearMotor } from "./motor";
 import { K, leer, escribir, instantanea, cargarChats, upsertChat, activarChat, quitarChat, guardarChats, mensajesGuardables, tieneMensajeTuyo, tituloDeChat, idChatNuevo } from "./datos";
 import { patrones } from "./proactivo";
@@ -14,9 +14,14 @@ import { encolar, quitarDeCola, vaciarResultados, procesarCola } from "./online/
 import { Ajustes, AJUSTES_CSS } from "./online/Ajustes";
 
 const CHIPS = [
-  { label: "📅 Plan de hoy", say: "plan de hoy" }, { label: "👉 ¿Qué hago ahora?", say: "qué hago ahora" }, { label: "📝 Anotar", say: "anota" },
-  { label: "💸 Gasto", say: "gasté" }, { label: "💰 Saldo", say: "cuánto tengo" }, { label: "🙂 Ánimo", say: "ánimo" }, { label: "🚀 Arrancar", say: "no puedo empezar" }, { label: "🌿 Calma", say: "necesito calmarme" },
-  { label: "🔎 Investigar", say: "investiga sobre " }, { label: "✍️ Redactar", say: "redacta un mensaje para " }, { label: "🎛️ Ideas de beat", say: "dame ideas de beat de " },
+  { label: "Plan de hoy", say: "plan de hoy" },
+  { label: "¿Qué hago ahora?", say: "qué hago ahora" },
+  { label: "Anotar", say: "anota " },
+  { label: "Gasto", say: "gasté " },
+  { label: "Ingreso", say: "ingreso " },
+  { label: "¿Cuánto tengo?", say: "cuánto tengo" },
+  { label: "Universidad", say: "universidad" },
+  { label: "Música", say: "música" },
 ];
 const SALUDOS = ["Hola 💜 Escríbeme normal, como hablas: “gasté 80 en pasaje”, “anota que…”, “ya me tomé la pastilla”.", "Aquí estoy 💜 Puedo anotar, registrar gastos, armar tu plan de hoy o ayudarte a arrancar.", "Hola. Dime qué traes y lo resolvemos paso a paso."];
 let mid = 0; const nid = () => `${Date.now()}-${++mid}`;
@@ -149,7 +154,9 @@ export function AsistenteTab({ onBack, onGo, notas, onToast }) {
         <div className="asi-title"><b>Asistente</b><span>{hayAlgo ? "tengo una sugerencia" : "aquí contigo"}</span></div>
         <button className={`asi-mode ${cfg.modo !== "auto" ? "forzado" : ""}`} onClick={cambiaModo} aria-label="Cambiar modo en línea o local">{efectivo}{cfg.modo === "en_linea" ? " ·F" : ""}</button>
         <button className="asi-bell" onClick={() => setAjustes(true)} aria-label="Ajustes del asistente"><Settings size={15} /></button>
-        <button className={`asi-bell ${avisosOn ? "on" : ""}`} onClick={alternarAvisos} aria-label="Avisos del asistente">{avisosOn ? "🔔" : "🔕"}</button>
+        <button className={`asi-bell ${avisosOn ? "on" : ""}`} onClick={alternarAvisos} aria-label={avisosOn ? "Desactivar avisos" : "Activar avisos"}>
+          {avisosOn ? <Bell size={15} /> : <BellOff size={15} />}
+        </button>
       </div>
       <div className="asi-chatwrap">
         <div className="asi-chatbar">
