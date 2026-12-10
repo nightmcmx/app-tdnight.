@@ -1222,6 +1222,55 @@ export default function App() {
     setEditingNoteId(null);
   };
 
+    // Autoguardado silencioso: 800 ms después de dejar de escribir se guarda la
+  // nota, sin avisos. Solo guarda si algo cambió. No toca saveNote().
+  const autoSaveIdRef = useRef(null);
+  const autoSaveTimerRef = useRef(null);
+  useEffect(() => {
+    clearTimeout(autoSaveTimerRef.current);
+    if (!noteEditorOpen) { autoSaveIdRef.current = null; return undefined; }
+    autoSaveTimerRef.current = setTimeout(() => {
+      const cleanItems = noteDraftItems.map((it) => ({ ...it, text: it.text.trim() })).filter((it) => it.text);
+      const isEmpty = !noteDraftTitle.trim() && (noteDraftType === "checklist" ? cleanItems.length === 0 : !noteDraftBody.trim());
+      if (isEmpty) return;
+      const musicFields = noteDraftLabel.trim() === "Canciones"
+        ? { escala: noteDraftEscala.trim(), tempo: noteDraftTempo.trim(), beatRef: noteDraftBeatRef.trim() }
+        : { escala: "", tempo: "", beatRef: "" };
+      const existingId = editingNoteId || autoSaveIdRef.current;
+      if (existingId) {
+        setNotes((ns) => {
+          const cur = ns.find((n) => n.id === existingId);
+          if (!cur) return ns;
+          const same = (cur.title || "") === noteDraftTitle
+            && (cur.body || "") === noteDraftBody
+            && (cur.color || "none") === noteDraftColor
+            && (cur.label || "") === noteDraftLabel.trim()
+            && (cur.type || "texto") === noteDraftType
+            && !!cur.pinned === !!noteDraftPinned
+            && JSON.stringify(cur.items || []) === JSON.stringify(cleanItems)
+            && (cur.escala || "") === musicFields.escala
+            && (cur.tempo || "") === musicFields.tempo
+            && (cur.beatRef || "") === musicFields.beatRef;
+          if (same) return ns;
+          return ns.map((n) => (n.id === existingId
+            ? { ...n, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor, label: noteDraftLabel.trim(),
+                type: noteDraftType, items: cleanItems, pinned: noteDraftPinned, updatedAt: Date.now(), ...musicFields }
+            : n));
+        });
+      } else {
+        const nid = Date.now();
+        autoSaveIdRef.current = nid;
+        setEditingNoteId(nid);
+        setNotes((ns) => [{
+          id: nid, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor,
+          label: noteDraftLabel.trim(), pinned: noteDraftPinned, archived: false, type: noteDraftType, items: cleanItems,
+          createdAt: nid, updatedAt: nid, ...musicFields,
+        }, ...ns]);
+      }
+    }, 800);
+    return () => clearTimeout(autoSaveTimerRef.current);
+  }, [noteEditorOpen, noteDraftTitle, noteDraftBody, noteDraftItems, noteDraftColor, noteDraftLabel, noteDraftType, noteDraftPinned, noteDraftEscala, noteDraftTempo, noteDraftBeatRef, editingNoteId]);
+
   const saveNote = (extra = {}) => {
     // Red de seguridad: si algún botón llegara a pasar el evento de clic
     // (u otro objeto que no sea de datos simples) como "extra", aquí se
