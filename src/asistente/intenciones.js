@@ -38,7 +38,12 @@ export const LEX = {
   categoriaTonta: ["antojo", "antojos", "tonteria", "tonterias", "impulsivo", "impulsiva", "impulso", "skin", "skins", "steam", "juego", "juegos", "videojuego", "dulces", "refresco", "chuche", "chucherias", "capricho", "tonta", "tonto", "pizza", "tacos", "helado", "starbucks", "snack", "snacks", "robux", "vbucks", "gacha", "papas", "boba", "cerveza", "chelas", "chela"],
   categoriaUrgencia: ["urgencia", "urgencias", "emergencia", "doctor", "medico", "hospital", "farmacia", "reparacion", "arreglo", "descompuso", "multa", "imprevisto", "consulta"],
   si: ["si", "sip", "simon", "claro", "dale", "va", "ok", "okey", "confirmo", "confirmar", "adelante", "correcto", "exacto", "asi es", "por favor", "porfavor"],
-  no: ["no", "nel", "nop", "cancela", "cancelar", "mejor no", "dejalo", "olvidalo", "nada"],
+  no: ["no", "nada", "sin", "todavia", "aun", "falta", "olvide"],
+  buscar: ["busca", "buscar", "encuentra", "encontrar", "donde esta", "hay algo", "tienes algo", "muestra", "mostrar", "busco"],
+  dormir: ["dormi", "dormido", "sueno", "horas de sueno", "cuanto dormi", "noche", "descanso", "descanse", "anoche"],
+  canciones_buscar: ["mis canciones", "mis letras", "canciones guardadas", "letras guardadas", "versos", "mis versos"],
+  fer_notas: ["cartas para fer", "carta para fer", "cosas romanticas", "para fer"],
+  resumen: ["resumen", "como he estado", "como ha ido", "balance semanal", "como llevo", "como va la semana", "que tal la semana"],
 };
 // Vocabulario para corregir faltas de ortografía (palabras sueltas de 5+ letras).
 export const VOCAB = new Set(Object.values(LEX).flat().filter((w) => !w.includes(" ") && w.length >= 5));
@@ -102,6 +107,16 @@ const REGLAS = {
   ayuda: (f) => (/\b(ayuda|que puedes hacer|que haces|que sabes hacer|para que sirves|como funcionas|comandos)\b/.test(f.norm) ? 36 : 0),
   saludo: (f) => (f.has("saludo") && f.n <= 4 ? 34 : 0),
   gracias: (f) => (/\b(gracias|grax|thx)\b/.test(f.norm) ? 34 : 0),
+  buscar_nota: (f) => (/\b(busca|encuentra|hay|muestra|busco)\b/.test(f.norm) && /\b(nota|notas|apunte|capturado|letra|carta|idea|cancion|rola|cap)\b/.test(f.norm) ? 42 : 0)
+    + (/\b(mis notas de|nota sobre|notas de|en mis notas|buscar en notas)\b/.test(f.norm) ? 44 : 0)
+    - (f.has("gasto") ? 20 : 0) - (f.has("tarea") && !f.has("buscar") ? 15 : 0),
+  resumen_semana: (f) => (f.has("resumen") && (f.has("semana") || /\b(hoy|dia|ultimamente|en general|como llevo)\b/.test(f.norm)) ? 42 : 0)
+    + (/\b(como (he estado|ha ido|va la semana|llevo)|balance de la semana|que tal la semana)\b/.test(f.norm) ? 44 : 0),
+  notas_fer: (f) => (f.has("fer_notas") && !f.has("gasto") ? 40 : 0) + (/\b(carta|cartas)\b.*\bfer\b|\bfer\b.*\b(carta|cartas)\b/.test(f.norm) ? 44 : 0),
+  mis_canciones: (f) => (f.has("canciones_buscar") && (f.pregunta || f.has("consulta") || /\b(mis|tengo|hay|guardadas)\b/.test(f.norm)) && !f.has("gasto") ? 40 : 0)
+    + (/\b(que canciones|mis canciones|letras guardadas|mis letras)\b/.test(f.norm) ? 14 : 0),
+  dormir: (f) => (/\b(cuanto dormi|como dormi|dormido|horas de sueno|como fue mi noche|anoche dormi|que tal dormi|registro de sueno)\b/.test(f.norm) ? 40 : 0)
+    + (f.has("dormir") && f.pregunta ? 14 : 0),
 };
 const ORDEN = Object.keys(REGLAS);
 
