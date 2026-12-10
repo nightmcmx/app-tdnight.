@@ -826,9 +826,13 @@ export default function App() {
   const saveToastTimerRef = useRef(null);
   const verifyRef = useRef({ notes: false });
   const showSaveToast = (ok, text) => {
+    // Los OK dejaron de mostrarse (el CSS los esconde) — ya se guarda solo y
+    // no hace falta anunciarlo en pantalla. Los errores salen como una
+    // pastilla discreta abajo, 3 segundos.
+    if (ok) { setSaveToast(null); return; }
     clearTimeout(saveToastTimerRef.current);
     setSaveToast({ ok, text, id: Date.now() });
-    saveToastTimerRef.current = setTimeout(() => setSaveToast(null), ok ? 3000 : 12000);
+    saveToastTimerRef.current = setTimeout(() => setSaveToast(null), 3000);
   };
 
   // Respaldo automático en la nube (si está conectado): al abrir y al salir de la app.
@@ -1802,10 +1806,10 @@ export default function App() {
         .search-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
         .view-toggle-btn { flex-shrink: 0; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
-        .save-toast { position: fixed; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 99999; border-radius: 14px; padding: 12px 14px; font-family: var(--ios-font); font-size: 13px; font-weight: 600; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,0.25); animation: saveToastIn 0.2s ease-out; }
-        .save-toast.ok { background: var(--sage-dark); color: #fff; }
-        .save-toast.error { background: #B3261E; color: #fff; }
-        @keyframes saveToastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .save-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 99999; border-radius: 999px; padding: 7px 14px; font-family: var(--ios-font); font-size: 12px; font-weight: 600; line-height: 1.2; box-shadow: 0 6px 18px rgba(0,0,0,0.18); animation: saveToastIn 0.18s ease-out; max-width: 85%; pointer-events: none; opacity: 0.94; }
+        .save-toast.ok { display: none; }
+        .save-toast.error { background: rgba(179,38,30,0.92); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+        @keyframes saveToastIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 0.94; transform: translate(-50%, 0); } }
         .snackbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
         .snackbar button { display: flex; align-items: center; gap: 5px; background: none; border: none; color: var(--accent-strong); font-weight: 700; font-size: 13px; cursor: pointer; }
 
