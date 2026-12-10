@@ -22,6 +22,9 @@ const CHIPS = [
   { label: "¿Cuánto tengo?", say: "cuánto tengo" },
   { label: "Universidad", say: "universidad" },
   { label: "Música", say: "música" },
+  { label: "Mis canciones", say: "qué canciones tengo" },
+  { label: "Esta semana", say: "cómo va la semana" },
+  { label: "Buscar nota", say: "busca en mis notas " },
 ];
 const SALUDOS = ["Hola 💜 Escríbeme normal, como hablas: “gasté 80 en pasaje”, “anota que…”, “ya me tomé la pastilla”.", "Aquí estoy 💜 Puedo anotar, registrar gastos, armar tu plan de hoy o ayudarte a arrancar.", "Hola. Dime qué traes y lo resolvemos paso a paso."];
 let mid = 0; const nid = () => `${Date.now()}-${++mid}`;
