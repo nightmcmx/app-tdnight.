@@ -17,7 +17,9 @@ const ETQ = {
   nota: "📝 Anotar una nota", captura: "💡 Capturar una idea", tarea: "✅ Agregar una tarea", gasto: "💸 Registrar un gasto", ingreso: "💵 Registrar un ingreso",
   saldo: "💰 Ver mi saldo", animo: "🙂 Registrar mi ánimo", calma: "🌿 Ir a Calma", arrancar: "🚀 Ayuda para arrancar", ahora: "👉 ¿Qué hago ahora?", plan: "📅 Plan de hoy",
   medicamento: "💊 Marcar medicamento", comida: "🍽️ Marcar comida", pend_musica: "🎵 Pendientes de música", pend_uni: "🎓 Pendientes de la escuela", pendientes: "📋 Mis pendientes",
-  recordar: "⏰ Crear recordatorio", borrar: "🗑️ Borrar algo", deshacer: "↩️ Deshacer", ayuda: "❓ Qué puedes hacer",
+  recordar: "⏰ Crear recordatorio", borrar: "🗑️ Borrar algo",  deshacer: "↩️ Deshacer", ayuda: "❓ Qué puedes hacer",
+  buscar_nota: "🔍 Buscar en notas", resumen_semana: "📊 Cómo va la semana",
+  notas_fer: "💌 Notas para Fer", mis_canciones: "🎵 Mis canciones", dormir: "😴 Mi sueño",
 };
 const POR_DEFECTO = ["ahora", "nota", "gasto"];
 const TAB_NOMBRE = { calma: "Calma", salud: "Salud", finanzas: "Finanzas", musica: "Música", universidad: "Universidad", arranque: "Arrancar", inicio: "Inicio" };
@@ -174,7 +176,7 @@ export function crearMotor(env) {
     },
   };
   const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
+  const diasEntreFn = (aISO, bISO) => Math.round((new Date(`${bISO}T00:00:00`) - new Date(`${aISO}T00:00:00`)) / 86400000);
   // ===================== MANEJADORES POR INTENCIÓN =====================
   const H = {
     gasto: (f) => EJ.gasto(f, {}), ingreso: (f) => EJ.ingreso(f, {}), nota: (f) => EJ.nota(f, {}, "nota"), captura: (f) => EJ.nota(f, {}, "captura"),
@@ -286,7 +288,89 @@ export function crearMotor(env) {
     },
     async ayuda() { return R(F.ayuda(), ["plan", "nota", "gasto", "saldo"].map((i) => ({ label: ETQ[i], accion: { t: "intent", id: i } }))); },
     async saludo() { return R(F.saludo(), ["plan", "ahora", "nota"].map((i) => ({ label: ETQ[i], accion: { t: "intent", id: i } }))); },
-    async gracias() { return R(F.gracias()); },
+  async gracias() { return R(F.gracias()); },
+
+  // ---- Búsqueda en notas por contenido ----
+  async buscar_nota(f) {
+    const todas = notasVivas();
+    const sinComando = f.norm.replace(/\b(busca|buscar|encuentra|encontrar|hay|tienes|que dice|muestra|mostrar|ver|mis notas de|nota sobre|notas de|en mis notas|una nota|la nota|en)\b/g, " ").replace(/\s+/g, " ").trim();
+    const palabras = sinComando.split(" ").filter((w) => w.length >= 3);
+    if (!palabras.length) return R("¿Qué busco en tus notas? Dime una palabra o tema.");
+    const matches = todas.filter((n) => {
+      const hay = normaliza(`${n.title || ""} ${n.body || ""} ${(n.items || []).map((i) => i.text).join(" ")} ${n.label || ""}`);
+      return palabras.some((w) => hay.includes(w));
+    }).slice(0, 5);
+    if (!matches.length) return R(`No encontré notas sobre "${sinComando}". ¿Lo anoto?`, [{ label: "📝 Anotar", accion: { t: "intent", id: "nota" } }, { label: "💡 Capturar idea", accion: { t: "intent", id: "captura" } }]);
+    const lista = matches.map((n) => `• ${n.title || corta(n.body, 48) || "(sin título)"}${n.label ? ` [${n.label}]` : ""}`).join("\n");
+    return R(`Encontré ${matches.length} nota${matches.length > 1 ? "s" : ""} sobre "${sinComando}":\n${lista}`, [{ label: "📝 Nueva nota", accion: { t: "intent", id: "nota" } }]);
+  },
+
+  // ---- Resumen de la semana: ánimo, sueño, gasto, plan, música ----
+  async resumen_semana() {
+    const hoy = isoDe(ahora());
+    const partes = [];
+    const animoLog = D.leer(D.K.animo, []);
+    const animoRec = animoLog.filter((a) => a && a.dateISO && diasEntreFn(a.dateISO, hoy) >= -7 && diasEntreFn(a.dateISO, hoy) <= 0).slice(0, 7);
+    if (animoRec.length) {
+      const prom = (animoRec.reduce((t, a) => t + a.value, 0) / animoRec.length).toFixed(1);
+      const trend = prom >= 4 ? "bien" : prom >= 3 ? "normal" : "bajo";
+      partes.push(`Ánimo: ${trend} (${prom}/5 · ${animoRec.length} registros)`);
+    }
+    const suenoLog = D.leer(D.K.sueno, []);
+    const sue = suenoLog.slice(0, 5).map((e) => Number(e.hours)).filter((x) => x > 0);
+    if (sue.length) {
+      const prom = (sue.reduce((a, b) => a + b, 0) / sue.length).toFixed(1);
+      partes.push(`Sueño: ~${prom} h de promedio (${sue.length} noches)`);
+    }
+    const g = D.gastoEnPeriodo("semana", ahora());
+    if (g.n) {
+      const top = Object.entries(g.porCat).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c, m]) => `${c} ${dinero(m)}`).join(", ");
+      partes.push(`Gasto: ${dinero(g.total)} esta semana · ${top}`);
+    }
+    const hoyData = D.leerHoy();
+    if (hoyData.items.length) {
+      const hechos = hoyData.items.filter((i) => i.done).length;
+      partes.push(`Plan de hoy: ${hechos}/${hoyData.items.length} completados`);
+    }
+    const musica = D.leer(D.K.musica, []).filter((p) => p && p.name);
+    const sinAvance = musica.filter((p) => !p.lastProgress || diasEntreFn(p.lastProgress, hoy) >= 5);
+    if (sinAvance.length) partes.push(`Música: ${sinAvance.length} proyecto${sinAvance.length > 1 ? "s" : ""} sin avance reciente`);
+    if (!partes.length) return R("Registra tu ánimo, sueño y gastos unos días y te hago un resumen más completo.", [{ label: "🙂 Registrar ánimo", accion: { t: "intent", id: "animo" } }]);
+    return R(`Esta semana:\n${partes.join("\n")}`, [{ label: "💸 Finanzas", abrir: "finanzas" }, { label: "🎵 Música", abrir: "musica" }]);
+  },
+
+  // ---- Notas para Fer (Cartas + Cosas Románticas) ----
+  async notas_fer() {
+    const todas = notasVivas();
+    const ferNotas = todas.filter((n) => ["Cartas para Fer", "Cosas Románticas"].includes(n.label)).slice(0, 5);
+    if (!ferNotas.length) return R("No tienes notas de Cartas para Fer ni Cosas Románticas aún. ¿Escribimos una?", [{ label: "📝 Escribir", accion: { t: "intent", id: "nota" } }]);
+    const lista = ferNotas.map((n) => `• ${n.title || corta(n.body, 50) || "(sin título)"} [${n.label}]`).join("\n");
+    return R(`Tienes ${ferNotas.length} nota${ferNotas.length > 1 ? "s" : ""} para Fer:\n${lista}`, [{ label: "📝 Agregar carta", accion: { t: "intent", id: "nota" } }]);
+  },
+
+  // ---- Canciones y proyectos de música ----
+  async mis_canciones() {
+    const todas = notasVivas();
+    const canciones = todas.filter((n) => n.label === "Canciones").slice(0, 5);
+    const proyectos = D.leer(D.K.musica, []).filter((p) => p && p.name).slice(0, 4);
+    const partes = [];
+    if (canciones.length) partes.push(`Letras/ideas guardadas (${canciones.length}):\n${canciones.map((n) => `• ${n.title || corta(n.body, 50) || "(sin título)"}`).join("\n")}`);
+    if (proyectos.length) partes.push(`Proyectos en Música:\n${proyectos.map((p) => `• ${p.name}${p.deadline ? ` — ${etiquetaFecha(p.deadline, ahora())}` : ""}${p.lastProgress ? "" : " · sin avance aún"}`).join("\n")}`);
+    if (!partes.length) return R("No tengo canciones ni proyectos guardados. ¿Anoto algo?", [{ label: "🎵 Abrir Música", abrir: "musica" }, { label: "💡 Nueva idea", accion: { t: "intent", id: "captura" } }]);
+    return R(partes.join("\n\n"), [{ label: "🎵 Abrir Música", abrir: "musica" }, { label: "📝 Anotar letra", accion: { t: "intent", id: "nota" } }]);
+  },
+
+  // ---- Sueño: último registro y promedio ----
+  async dormir() {
+    const log = D.leer(D.K.sueno, []);
+    if (!log.length) return R("Aún no tienes registros de sueño. Puedes anotarlo desde Salud.", [{ label: "🏥 Abrir Salud", abrir: "salud" }]);
+    const ult = log[0];
+    const horas = Number(ult.hours || 0);
+    const calidad = horas >= 7.5 ? "bien" : horas >= 6 ? "más o menos" : "poco";
+    const rec = log.slice(0, 5).map((e) => Number(e.hours)).filter((x) => x > 0);
+    const prom = rec.length > 1 ? ` Promedio de las últimas ${rec.length} noches: ${(rec.reduce((a, b) => a + b, 0) / rec.length).toFixed(1)} h.` : "";
+    return R(`Última noche registrada: ${horas} h (${calidad}).${prom}`, [{ label: "🏥 Abrir Salud", abrir: "salud" }]);
+  },
   };
 
   async function borrarOk(a) {
