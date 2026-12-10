@@ -8,7 +8,7 @@
 // Todo el CSS vive en IOS_CSS (App.jsx lo inyecta una sola vez).
 // ===================================================================
 import { useEffect } from "react";
-import { ChevronRight, HeartPulse, Wallet, Brain, Moon, ListChecks } from "lucide-react";
+import { ChevronRight, HeartPulse, Wallet, Brain, Moon, ListChecks, Sun, Cloud } from "lucide-react";
 import { TDLogo } from "./Logo";
 import { resumenPendientes } from "./Pendientes";
 
@@ -101,7 +101,7 @@ export function AjustesSheet({ dark, onToggleDark, onOpenRespaldo, onClose, vers
           <p className="ios-label">Apariencia</p>
           <div className="ios-list">
             <div className="ios-row static">
-              <span className="ios-row-ic">{dark ? "🌙" : "☀️"}</span>
+              <span className="ios-row-ic">{dark ? <Moon size={16} /> : <Sun size={16} />}</span>
               <span className="ios-row-text"><b>Modo oscuro</b><small>{dark ? "Activado" : "Desactivado"}</small></span>
               <button
                 className={`ios-switch ${dark ? "on" : ""}`}
@@ -118,7 +118,7 @@ export function AjustesSheet({ dark, onToggleDark, onOpenRespaldo, onClose, vers
           <p className="ios-label">Datos</p>
           <div className="ios-list">
             <button className="ios-row" onClick={onOpenRespaldo}>
-              <span className="ios-row-ic">☁️</span>
+              <span className="ios-row-ic"><Cloud size={16} /></span>
               <span className="ios-row-text"><b>Respaldo</b><small>Copia de tus datos en la nube</small></span>
               <ChevronRight size={18} className="ios-chev" aria-hidden="true" />
             </button>
