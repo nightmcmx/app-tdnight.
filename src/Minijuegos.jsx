@@ -2093,7 +2093,7 @@ export const GAMES_CSS = `
         /* Minijuegos */
         .game-back {
           background: none; border: none; display: flex; align-items: center; gap: 6px;
-          color: var(--ink-soft); font-size: 13px; font-family: 'Sora', sans-serif; cursor: pointer;
+          color: var(--ink-soft); font-size: 13px; font-family: var(--ios-font); cursor: pointer;
           padding: 0; margin-bottom: 18px;
         }
         .game-menu-list { display: flex; flex-direction: column; gap: 10px; }
@@ -2110,7 +2110,7 @@ export const GAMES_CSS = `
 
         .game-stage { display: flex; flex-direction: column; align-items: center; gap: 18px; }
         .game-score-row { display: flex; gap: 20px; font-size: 13px; color: var(--ink-soft); }
-        .game-score-row b { color: var(--ink); font-family: 'Fraunces', serif; font-size: 16px; }
+        .game-score-row b { color: var(--ink); font-family: var(--ios-font); font-size: 16px; }
 
         .tile-grid { display: grid; grid-template-columns: repeat(2, 76px); grid-template-rows: repeat(2, 76px); gap: 12px; }
         .tile { border: none; border-radius: 20px; cursor: pointer; opacity: 0.45; transition: opacity 0.15s ease, transform 0.15s ease; }
@@ -2123,24 +2123,24 @@ export const GAMES_CSS = `
         .attn-grid { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 8px; }
         .attn-cell {
           border: 1px solid var(--line); background: var(--surface); border-radius: 14px;
-          font-family: 'Fraunces', serif; font-size: 22px; font-weight: 600; color: var(--ink); cursor: pointer;
+          font-family: var(--ios-font); font-size: 22px; font-weight: 600; color: var(--ink); cursor: pointer;
         }
 
         .timer-track { width: 180px; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
         .timer-fill { height: 100%; background: var(--coral); transition: width 0.12s linear; }
 
-        .math-question { font-family: 'Fraunces', serif; font-size: 30px; font-weight: 600; color: var(--ink); }
+        .math-question { font-family: var(--ios-font); font-size: 30px; font-weight: 600; color: var(--ink); }
         .math-choices { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
         .choice-btn {
           background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 24px;
-          font-family: 'Fraunces', serif; font-size: 20px; font-weight: 600; color: var(--ink); cursor: pointer;
+          font-family: var(--ios-font); font-size: 20px; font-weight: 600; color: var(--ink); cursor: pointer;
         }
 
         .game-result { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
         .game-result p { font-size: 13px; color: var(--ink-soft); max-width: 230px; line-height: 1.6; }
         .play-again-btn {
           background: var(--sage); color: #F7F4EC; border: none; border-radius: 16px; padding: 12px 22px;
-          font-family: 'Sora', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer;
+          font-family: var(--ios-font); font-weight: 600; font-size: 14px; cursor: pointer;
         }
 
         .pairs-grid { display: grid; grid-template-columns: repeat(4, 54px); grid-auto-rows: 54px; gap: 8px; justify-content: center; }
@@ -2148,13 +2148,13 @@ export const GAMES_CSS = `
         .pair-card.flipped { background: var(--surface); border-color: var(--sage); }
 
         .word-slots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-        .word-slot { width: 30px; height: 36px; border-bottom: 2px solid var(--line); display: flex; align-items: center; justify-content: center; font-family: 'Fraunces', serif; font-weight: 600; font-size: 18px; color: var(--ink); }
+        .word-slot { width: 30px; height: 36px; border-bottom: 2px solid var(--line); display: flex; align-items: center; justify-content: center; font-family: var(--ios-font); font-weight: 600; font-size: 18px; color: var(--ink); }
         .letter-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 280px; }
-        .letter-tile { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-family: 'Fraunces', serif; font-weight: 600; font-size: 16px; color: var(--ink); cursor: pointer; }
+        .letter-tile { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-family: var(--ios-font); font-weight: 600; font-size: 16px; color: var(--ink); cursor: pointer; }
         .letter-tile:disabled { opacity: 0.3; }
 
         .keypad { display: grid; grid-template-columns: repeat(5, 44px); gap: 8px; }
-        .keypad-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; height: 44px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 16px; color: var(--ink); cursor: pointer; }
+        .keypad-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; height: 44px; font-family: var(--ios-font); font-weight: 600; font-size: 16px; color: var(--ink); cursor: pointer; }
         .keypad-btn:disabled { opacity: 0.4; }
 
         .path-grid { display: grid; grid-template-columns: repeat(3, 60px); grid-auto-rows: 60px; gap: 8px; }
@@ -2165,14 +2165,14 @@ export const GAMES_CSS = `
 
         .reaction-pad {
           width: 100%; max-width: 260px; height: 180px; border-radius: 24px; cursor: pointer;
-          font-family: 'Sora', sans-serif; font-weight: 600; font-size: 14px; color: var(--ink);
+          font-family: var(--ios-font); font-weight: 600; font-size: 14px; color: var(--ink);
           background: var(--surface); border: 1px solid var(--line); padding: 0 20px; text-align: center;
         }
         .reaction-ahora { background: var(--sage); color: #F7F4EC; border-color: var(--sage); }
         .reaction-muyPronto { background: var(--coral); color: #F7F4EC; border-color: var(--coral); }
 
         .color-grid { display: grid; grid-template-columns: repeat(3, 64px); grid-auto-rows: 64px; gap: 10px; }
-        .color-cell { border-radius: 14px; display: flex; align-items: center; justify-content: center; font-family: 'Fraunces', serif; font-weight: 600; color: var(--ink); }
+        .color-cell { border-radius: 14px; display: flex; align-items: center; justify-content: center; font-family: var(--ios-font); font-weight: 600; color: var(--ink); }
 
         .pattern-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
         .pattern-swatch { width: 34px; height: 34px; border-radius: 10px; }
@@ -2186,7 +2186,7 @@ export const GAMES_CSS = `
         .diff-picker { margin-bottom: 16px; }
         .diff-label { font-size: 12px; color: var(--ink-soft); margin: 0 0 6px; }
         .diff-row { display: flex; gap: 8px; }
-        .diff-chip { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 9px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
+        .diff-chip { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 9px 0; font-family: var(--ios-font); font-weight: 600; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; }
         .diff-chip.active { background: var(--sage-dark); color: #F7F4EC; border-color: var(--sage-dark); }
         .diff-desc { font-size: 11.5px; color: var(--ink-soft); margin: 6px 0 0; }
         .game-cat-title { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 0 8px; }
@@ -2199,11 +2199,11 @@ export const GAMES_CSS = `
 
         /* Color vs. palabra, N-back, Tabla de números, Luciérnagas */
         .stroop-choices { display: grid; grid-template-columns: repeat(2, 130px); gap: 10px; }
-        .nback-btn { background: var(--sage); color: #F7F4EC; border: none; border-radius: 16px; padding: 14px 22px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer; transition: background 0.15s ease; }
+        .nback-btn { background: var(--sage); color: #F7F4EC; border: none; border-radius: 16px; padding: 14px 22px; font-family: var(--ios-font); font-weight: 600; font-size: 14px; cursor: pointer; transition: background 0.15s ease; }
         .nback-btn.ok { background: #2FA36B; }
         .nback-btn.bad { background: #B3261E; }
         .schulte-grid { display: grid; gap: 6px; width: 300px; max-width: 100%; }
-        .schulte-cell { aspect-ratio: 1 / 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 18px; color: var(--ink); cursor: pointer; padding: 0; }
+        .schulte-cell { aspect-ratio: 1 / 1; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; font-family: var(--ios-font); font-weight: 600; font-size: 18px; color: var(--ink); cursor: pointer; padding: 0; }
         .schulte-cell.done { opacity: 0.25; }
         .schulte-cell.wrong { background: var(--coral); }
         .fly-grid { display: grid; grid-template-columns: repeat(3, 76px); grid-auto-rows: 76px; gap: 10px; }
@@ -2211,7 +2211,7 @@ export const GAMES_CSS = `
 
         /* Sudoku */
         .sdk-board { display: grid; grid-template-columns: repeat(9, 1fr); width: 324px; max-width: 100%; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; background: var(--surface); }
-        .sdk-cell { aspect-ratio: 1 / 1; border: none; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); font-family: 'Fraunces', serif; font-weight: 600; font-size: 19px; color: var(--accent-strong); padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; -webkit-user-select: none; user-select: none; }
+        .sdk-cell { aspect-ratio: 1 / 1; border: none; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); font-family: var(--ios-font); font-weight: 600; font-size: 19px; color: var(--accent-strong); padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; -webkit-user-select: none; user-select: none; }
         .sdk-cell.r { border-right: 2px solid var(--ink); }
         .sdk-cell.b { border-bottom: 2px solid var(--ink); }
         .sdk-cell.given { color: var(--ink); background: var(--paper); }
@@ -2219,15 +2219,15 @@ export const GAMES_CSS = `
         .sdk-cell.same { background: rgba(139,92,246,0.32); }
         .sdk-cell.sel { background: rgba(139,92,246,0.55); }
         .sdk-cell.wrong { color: #FF7A9C; }
-        .sdk-notes { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; height: 100%; font-family: 'Sora', sans-serif; font-weight: 500; font-size: 8px; line-height: 1; color: var(--ink-soft); }
+        .sdk-notes { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; height: 100%; font-family: var(--ios-font); font-weight: 500; font-size: 8px; line-height: 1; color: var(--ink-soft); }
         .sdk-notes span { display: flex; align-items: center; justify-content: center; }
         .sdk-tools { display: flex; gap: 8px; width: 324px; max-width: 100%; }
-        .sdk-tool { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 0; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+        .sdk-tool { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 0; font-family: var(--ios-font); font-weight: 600; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
         .sdk-tool.active { background: var(--sage-dark); color: #F7F4EC; border-color: var(--sage-dark); }
         .sdk-tool:disabled { opacity: 0.4; }
         .sdk-pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; width: 324px; max-width: 100%; }
-        .sdk-num { height: 46px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 19px; color: var(--ink); cursor: pointer; padding: 0; }
+        .sdk-num { height: 46px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-family: var(--ios-font); font-weight: 600; font-size: 19px; color: var(--ink); cursor: pointer; padding: 0; }
         .sdk-num:disabled { opacity: 0.25; }
-        .sdk-new { background: none; border: none; font-family: 'Sora', sans-serif; font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; padding: 6px; }
+        .sdk-new { background: none; border: none; font-family: var(--ios-font); font-size: 12px; color: var(--ink-soft); text-decoration: underline; cursor: pointer; padding: 6px; }
 
 `;
