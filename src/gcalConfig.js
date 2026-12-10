@@ -6,5 +6,5 @@
 // Déjalos vacíos ("") si no vas a usar Calendar: la sección simplemente avisa que falta configurar.
 // Formato: "123456789-abcdefg.apps.googleusercontent.com"
 // ===================================================================
-export const GOOGLE_IOS_CLIENT_ID = "";
+export const GOOGLE_IOS_CLIENT_ID = "740302816826-j3qrv7r88n5aekktp0cgphs55uubt5cj.apps.googleusercontent.com";
 export const GOOGLE_WEB_CLIENT_ID = "";
