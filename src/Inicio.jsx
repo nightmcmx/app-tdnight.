@@ -11,7 +11,8 @@
 // Widget "Mi foco": el siguiente paso se publica al App Group cuando cambia (Mi día en 3 lo publica Dia3.jsx).
 // ===================================================================
 import { useState, useEffect } from "react";
-import { Sparkles, ChevronRight, Zap } from "lucide-react";
+import { Sparkles, ChevronRight, Zap, Heart, Settings as SettingsIcon, Calendar as CalendarIcon } from "lucide-react";
+import { TDLogo } from "./Logo";
 import { HoyCard } from "./Dia3";
 import { loadLocal, saveLocal } from "./helpers";
 import { urgentesPendientes } from "./Pendientes";
@@ -99,7 +100,7 @@ function HoyBloque({ onGo, meals }) {
         )}
         {evento && (
           <button className="ini-hoy-row evento" onClick={() => onGo("pendientes")} aria-label={`Próximo evento: ${evento.titulo} a las ${horaEvento(evento)}`}>
-            <span className="ini-ev-ico" aria-hidden="true">📅</span>
+            <span className="ini-ev-ico" aria-hidden="true"><CalendarIcon size={15} /></span>
             <span className="ini-ev-text"><b>{horaEvento(evento)}</b> · {evento.titulo}</span>
             <ChevronRight size={16} className="ios-chev" />
           </button>
@@ -115,23 +116,26 @@ export default function Inicio({ subtitle, current, celebrate, completedToday, o
     <>
       <header className="ini-header">
         <div className="ini-hd-text">
-          <h1 className="ini-title">🌙 Hola ✨</h1>
+          <div className="ini-hd-brand">
+            <TDLogo size={28} />
+            <h1 className="ini-title">Hola</h1>
+          </div>
           <p className="ini-sub">{subtitle}</p>
         </div>
         <div className="ini-hd-actions">
-          <button className="ini-pill" onClick={() => onGo("calma")}>Calma ♡</button>
-          <button className="ini-gear" onClick={onOpenSettings} aria-label="Ajustes">⚙️</button>
+          <button className="ini-pill" onClick={() => onGo("calma")} aria-label="Calma">
+            <Heart size={15} />
+            <span>Calma</span>
+          </button>
+          <button className="ini-gear" onClick={onOpenSettings} aria-label="Ajustes">
+            <SettingsIcon size={18} />
+          </button>
         </div>
       </header>
 
       <div className="ini-body">
         <div>
-          <section className="step-card">
-            {celebrate && (
-              <div className="celebrate-overlay" style={{ animation: "pop 0.3s ease" }}>
-                <Sparkles size={30} />
-                <span>¡Bien hecho!</span>
-              </div>
+            <section className={`step-card ${celebrate ? "celebrating" : ""}`}>
             )}
             <p className="step-eyebrow">{current.task}</p>
             <p className="step-text">{current.step}</p>
@@ -161,12 +165,14 @@ export const INICIO_CSS = `
           -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
           border-bottom: 0.5px solid var(--hairline);
         }
-        .ini-hd-text { min-width: 0; }
+         .ini-hd-text { min-width: 0; }
+        .ini-hd-brand { display: flex; align-items: center; gap: 8px; }
         .ini-title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); line-height: 1.2; }
-        .ini-sub { margin: 2px 0 0 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .ini-sub { margin: 4px 0 0 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .ini-hd-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-        .ini-pill { height: 40px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(124,60,248,0.2); color: var(--accent-strong); font-size: 14px; font-weight: 600; cursor: pointer; }
-        .ini-gear { width: 40px; height: 40px; border-radius: 50%; border: 0.5px solid var(--hairline); background: var(--surface); font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+        .ini-pill { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(124,60,248,0.18); color: var(--accent-strong); font-size: 14px; font-weight: 600; cursor: pointer; }
+        .ini-pill svg { stroke-width: 2.25; }
+        .ini-gear { width: 36px; height: 36px; border-radius: 50%; border: 0.5px solid var(--hairline); background: var(--surface); color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
         .ini-pill:active, .ini-gear:active { opacity: 0.7; }
 
         .ini-body { display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
@@ -179,8 +185,8 @@ export const INICIO_CSS = `
         .btn-done { flex: 1; min-height: 46px; background: var(--cream); color: var(--cream-ink); border: none; border-radius: 14px; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
         .btn-shuffle { min-width: 46px; min-height: 46px; background: rgba(244,241,234,0.18); color: var(--cream); border: none; border-radius: 14px; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
         .btn-done:active, .btn-shuffle:active { opacity: 0.8; }
-        .celebrate-overlay { position: absolute; inset: 0; background: var(--sage-dark); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; animation: fadeIn 0.2s ease; }
-        .celebrate-overlay span { font-size: 20px; font-weight: 700; }
+        .step-card.celebrating { animation: stepPulse 0.45s ease; }
+        @keyframes stepPulse { 0% { transform: scale(1); } 50% { transform: scale(1.03); background: var(--sage-dark); } 100% { transform: scale(1); } }
         .today-note { margin: 8px 0 0 0; font-size: 12px; color: var(--ink-soft); text-align: center; opacity: 0.85; }
         .today-note b { color: var(--ink); font-weight: 600; }
 
