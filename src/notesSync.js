@@ -15,7 +15,7 @@ const CFG_KEY = "tdnight_backup_cfg";
 export const NOTES_FILE = "tdnight-notas.json";
 export const SYNC_KEY = "tdnight_notes_sync"; // { base: { id: hash }, lastAt, lastError, errToastAt }
 const TOMB_MAX_AGE = 60 * 24 * 60 * 60 * 1000;
-const ERR_TOAST_MS = 6 * 60 * 60 * 1000;
+const ERR_TOAST_MS = 7 * 24 * 60 * 60 * 1000;
 
 function hashStr(str) {
   let h = 5381;
