@@ -1,0 +1,9 @@
+    if (at.getHours() < 10) at = fecha(iso, 10, 30); else if (at.getHours() >= 21 || (at.getDate() !== ahora.getDate())) { at = fecha(manana, 11, 0); dia = manana; }
+    if (cuenta(dia) + mismo(dia) < TOPE_DIARIO) out.push({ id: ID_MICRO, at, dia, title: "Un paso pequeño", body: mp.privado ? mp.texto : `${mp.texto} · ${mp.motivo}`, tipo: mp.tipo });
+  }
+  // Recordatorio de la noche: solo si el plan de hoy tiene pendientes y aún no son las 19:30.
+  const pend = (s.hoy?.items || []).filter((i) => !i.done);
+  const a1930 = fecha(iso, 19, 30);
+  if (pend.length && ahora < a1930 && cuenta(iso) + mismo(iso) < TOPE_DIARIO) out.push({ id: ID_NOCHE, at: a1930, dia: iso, title: "Tu plan de hoy", body: pend.length === 1 ? `Te queda 1 cosa: ${pend[0].text}` : `Te quedan ${pend.length} cosas. Con una basta.`, tipo: "plan" });
+  return out;
+}

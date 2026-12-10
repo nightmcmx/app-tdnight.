@@ -1,0 +1,177 @@
+    if (!t || list.length >= 6 || list.some((x) => x.toLowerCase() === t.toLowerCase())) return;
+    setList([...list, t]); setInput("");
+  };
+  const start = () => {
+    const t = Date.now();
+    setRun({ startedAt: t, counts: Object.fromEntries(list.map((p) => [p, 0])), taps: [] });
+    setEnded(null); setNow(t);
+  };
+  const tap = (p) => setRun({ ...run, counts: { ...run.counts, [p]: run.counts[p] + 1 }, taps: [...run.taps, p] });
+  const undo = () => {
+    if (!run.taps.length) return;
+    const p = run.taps[run.taps.length - 1];
+    setRun({ ...run, counts: { ...run.counts, [p]: Math.max(0, run.counts[p] - 1) }, taps: run.taps.slice(0, -1) });
+  };
+  const finish = () => {
+    const total = run.taps.length;
+    const m = Math.max((Date.now() - run.startedAt) / 60000, 0.1);
+    setEnded({ minutes: mins(Date.now() - run.startedAt), total, rate: Math.round((total / m) * 10) / 10, ranking: Object.entries(run.counts).sort((a, b) => b[1] - a[1]) });
+    setRun(null);
+  };
+
+  if (ended) {
+    const body = `Cazamuletillas — ${dateLabel()} (${ended.minutes} min)\nTotal: ${ended.total} (${ended.rate} por minuto)\n${ended.ranking.map(([p, n]) => `• ${p}: ${n}`).join("\n")}`;
+    return (
+      <div className="game-stage"><div className="game-result">
+        <b className="cl-big">{ended.total} muletillas</b>
+        <p>{ended.rate} por minuto en {ended.minutes} min. {ended.ranking[0] && ended.ranking[0][1] > 0 ? `La campeona: “${ended.ranking[0][0]}”.` : "Qué orador tan limpio."}</p>
+        <SaveNoteButton onSaveNote={onSaveNote} title={`Cazamuletillas ${dateLabel()}`} body={body} />
+        <button className="play-again-btn" onClick={() => setEnded(null)}>Otra vez</button>
+      </div></div>
+    );
+  }
+  if (run) {
+    return (
+      <div className="game-stage">
+        <div className="game-score-row"><span>Tiempo <b>{clock(now - run.startedAt)}</b></span><span>Total <b>{run.taps.length}</b></span></div>
+        <div className="cl-counters">
+          {list.map((p) => (
+            <button key={p} className="cl-counter" onClick={() => tap(p)}><span className="cl-counter-n">{run.counts[p] || 0}</span><span className="cl-counter-l">{p}</span></button>
+          ))}
+        </div>
+        <div className="cl-row">
+          <button className="cl-btn" onClick={undo} disabled={!run.taps.length}><Undo2 size={14} /> Deshacer</button>
+          <button className="cl-btn" onClick={finish}>Terminar</button>
+        </div>
+        <p className="cl-hint">Cada vez que lo oigas, toca. Mientras cuentas, sin darte cuenta estás escuchando.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="game-stage cl-form">
+      <p className="cl-hint">Elige hasta 6 muletillas o frases que suele repetir quien habla, y cuéntalas.</p>
+      <div className="cl-chips">
+        {list.map((p) => (<span key={p} className="cl-chip">{p}<button aria-label={`Quitar ${p}`} onClick={() => setList(list.filter((x) => x !== p))}><X size={12} /></button></span>))}
+      </div>
+      {list.length < 6 && (
+        <div className="cl-row">
+          <input className="cl-input" placeholder="Agregar otra…" value={input} maxLength={24} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+          <button className="cl-btn" onClick={add}><Plus size={14} /></button>
+        </div>
+      )}
+      <button className="play-again-btn" disabled={!list.length} style={{ opacity: list.length ? 1 : 0.4 }} onClick={start}>Empezar a contar</button>
+    </div>
+  );
+}
+
+// ===================================================================
+// 3) RESUMEN RELÁMPAGO
+// ===================================================================
+function ResumenGame({ onSaveNote }) {
+  const KEY = "tdnight_clase_resumen_session";
+  const [session, setSession] = useState(() => loadLocal(KEY, null));
+  useEffect(() => { saveLocal(KEY, session); }, [session]);
+  const [now, setNow] = useTicker(!!session);
+  const [every, setEvery] = useState(10);
+  const [topic, setTopic] = useState("");
+  const [text, setText] = useState("");
+  const [ended, setEnded] = useState(null);
+
+  const start = () => {
+    const t = Date.now();
+    setSession({ startedAt: t, every, handled: 0, topic: topic.trim(), entries: [] });
+    setNow(t); setEnded(null);
+    schedulePrompts(9010, t, every, "Resumen relámpago", "¿Qué se dijo en los últimos minutos? Anota 1 frase.");
+  };
+  const due = !!session && now >= dueAt(session);
+  const submit = (skip) => {
+    const t = text.trim();
+    const entries = !skip && t ? [...session.entries, { ts: Date.now(), text: t }] : session.entries;
+    setSession({ ...session, entries, handled: due ? advanceHandled(session, Date.now()) : session.handled });
+    setText("");
+  };
+  const finish = () => { setEnded({ ...session, endedAt: Date.now() }); setSession(null); cancelPrompts(9010); };
+
+  if (ended) {
+    const m = mins(ended.endedAt - ended.startedAt);
+    const body = `Resumen de clase${ended.topic ? ` — ${ended.topic}` : ""} (${dateLabel()}, ${m} min)\n${ended.entries.map((e) => `• ${hhmm(e.ts)} — ${e.text}`).join("\n") || "(sin anotaciones)"}`;
+    return (
+      <div className="game-stage"><div className="game-result">
+        <b className="cl-big">{ended.entries.length} idea{ended.entries.length === 1 ? "" : "s"} anotada{ended.entries.length === 1 ? "" : "s"}</b>
+        <p>{m} min de clase. Con estas frases ya tienes de dónde repasar después.</p>
+        {ended.entries.length > 0 && <div className="cl-log">{ended.entries.map((e) => (<div key={e.ts}><small>{hhmm(e.ts)}</small> {e.text}</div>))}</div>}
+        {ended.entries.length > 0 && <SaveNoteButton onSaveNote={onSaveNote} title={`Resumen de clase ${ended.topic || dateLabel()}`} body={body} />}
+        <button className="play-again-btn" onClick={() => setEnded(null)}>Listo</button>
+      </div></div>
+    );
+  }
+  if (session) {
+    const left = Math.max(0, dueAt(session) - now);
+    return (
+      <div className="game-stage">
+        <div className="game-score-row"><span>Clase <b>{clock(now - session.startedAt)}</b></span><span>Ideas <b>{session.entries.length}</b></span></div>
+        {session.topic && <p className="cl-hint">Tema: {session.topic}</p>}
+        <div className={`cl-prompt ${due ? "due" : ""}`}>
+          <b>{due ? "Toca resumir lo último 📝" : `Próximo resumen en ${clock(left)}`}</b>
+          <textarea className="cl-input" rows={3} placeholder={due ? "Una frase de lo que dijeron…" : "Si algo importante pasa antes, anótalo aquí"} value={text} onChange={(e) => setText(e.target.value)} />
+          <div className="cl-row">
+            <button className="play-again-btn" onClick={() => submit(false)} disabled={!text.trim() && !due}>Anotar</button>
+            {due && <button className="cl-btn" onClick={() => submit(true)}>Saltar</button>}
+          </div>
+        </div>
+        {session.entries.length > 0 && <div className="cl-log">{[...session.entries].reverse().map((e) => (<div key={e.ts}><small>{hhmm(e.ts)}</small> {e.text}</div>))}</div>}
+        <button className="cl-btn" onClick={finish}>Terminar clase</button>
+      </div>
+    );
+  }
+  return (
+    <div className="game-stage cl-form">
+      <p className="cl-hint">Cada cierto tiempo te aviso (con la pantalla bloqueada también). Escribes <b>una sola frase</b> de lo que acaban de decir. Resumir es lo que mantiene el oído activo.</p>
+      <input className="cl-input" placeholder="Tema o materia (opcional)" value={topic} maxLength={50} onChange={(e) => setTopic(e.target.value)} />
+      <div className="cl-row">
+        {[5, 10, 15, 20].map((m) => (<button key={m} className={`cl-pill ${every === m ? "on" : ""}`} onClick={() => setEvery(m)}>cada {m} min</button>))}
+      </div>
+      <button className="play-again-btn" onClick={start}>Empezar clase</button>
+    </div>
+  );
+}
+
+// ===================================================================
+// 4) ANCLA DE ATENCIÓN (automonitoreo, sin culpa)
+// ===================================================================
+const ANCLA_OPTS = [
+  { id: "on", emoji: "🎯", label: "En la clase", color: "var(--sage)" },
+  { id: "wander", emoji: "🌫️", label: "Divagando", color: "var(--amber)" },
+  { id: "off", emoji: "📱", label: "Distraído", color: "var(--coral)" },
+];
+function AnclaGame() {
+  const KEY = "tdnight_clase_ancla_session";
+  const [session, setSession] = useState(() => loadLocal(KEY, null));
+  useEffect(() => { saveLocal(KEY, session); }, [session]);
+  const [hist, setHist] = useStored("tdnight_clase_ancla_hist", []);
+  const [now, setNow] = useTicker(!!session);
+  const [every, setEvery] = useState(5);
+  const [ended, setEnded] = useState(null);
+
+  const start = () => {
+    const t = Date.now();
+    setSession({ startedAt: t, every, handled: 0, marks: [] });
+    setNow(t); setEnded(null);
+    schedulePrompts(9030, t, every, "Ancla de atención", "¿Dónde está tu atención ahora mismo? Solo nota y vuelve.");
+  };
+  const due = !!session && now >= dueAt(session);
+  const mark = (s) => setSession({ ...session, marks: [...session.marks, { ts: Date.now(), s }], handled: due ? advanceHandled(session, Date.now()) : session.handled });
+  const finish = () => {
+    const c = { on: 0, wander: 0, off: 0 };
+    session.marks.forEach((m) => { c[m.s] += 1; });
+    const total = session.marks.length;
+    const res = { ts: Date.now(), minutes: mins(Date.now() - session.startedAt), ...c, total, pct: total ? Math.round((c.on / total) * 100) : null, marks: session.marks };
+    setEnded(res);
+    if (total) setHist([{ ts: res.ts, minutes: res.minutes, on: c.on, wander: c.wander, off: c.off, pct: res.pct }, ...hist].slice(0, 40));
+    setSession(null); cancelPrompts(9030);
+  };
+
+  if (ended) {
+    const msg = ended.total === 0 ? "No registraste nada esta vez, y está bien."
+      : ended.pct >= 70 ? "Estuviste bastante presente. Eso se entrena y se nota."
+        : ended.pct >= 40 ? "Fuiste y volviste varias veces. Eso es justo lo que se practica."

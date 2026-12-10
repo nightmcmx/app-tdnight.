@@ -1,0 +1,266 @@
+    const hi = Math.pow(10, digits) - 1;
+    const n = randInt(lo, hi);
+    setNumber(n);
+    setPhase("showing");
+    await sleep(Math.max(600, 1300 - d * 300));
+    const spread = Math.max(3, Math.floor(hi * (0.03 / (1 + d))));
+    const wrong1 = n + randInt(1, spread) * (Math.random() < 0.5 ? 1 : -1);
+    const wrong2 = n + randInt(spread + 1, spread * 2) * (Math.random() < 0.5 ? 1 : -1);
+    const opts = shuffleArray([n, wrong1, wrong2]);
+    setChoices(opts);
+    setCorrectIdx(opts.indexOf(n));
+    setPhase("choosing");
+  };
+
+  useEffect(() => { round(); }, []);
+
+  const handleTap = (idx) => {
+    if (phase !== "choosing" || status !== "playing") return;
+    if (idx === correctIdx) { setStreak((s) => s + 1); round(); }
+    else { setBest((b) => Math.max(b, streak)); setStatus("ended"); }
+  };
+
+  const restart = () => { setStreak(0); setStatus("playing"); round(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Cuenta regresiva</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Memoriza el número antes de que se oculte.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Racha <b>{streak}</b></span><span>Mejor <b>{best}</b></span></div>
+          {phase === "showing" ? (
+            <p className="math-question">{number}</p>
+          ) : (
+            <>
+              <p className="focus-caption">¿Cuál era el número?</p>
+              <div className="math-choices">
+                {choices.map((c, i) => <button key={i} className="choice-btn" onClick={() => handleTap(i)}>{c}</button>)}
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Recordaste <b>{best}</b> números seguidos.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LynxGame() {
+  const d = getDifficulty();
+  const [baseColor, setBaseColor] = useState(LYNX_BASES[0]);
+  const [oddColor, setOddColor] = useState(LYNX_BASES[0]);
+  const [oddIndex, setOddIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [best, setBest] = useBest("lince", 0);
+  const [status, setStatus] = useState("playing");
+  const [timeLeft, setTimeLeft] = useState(100);
+  const intervalRef = useRef(null);
+
+  const newRound = () => {
+    const skill = Math.min(Math.floor((best || 0) / 4), 5);
+    const difficulty = score + skill + d * 3;
+    const shifts = difficulty >= 14 ? [6, -6, 8, -8] : difficulty >= 8 ? [10, -10, 13, -13] : difficulty >= 4 ? [14, -14, 18, -18] : [20, -20, 26, -26];
+    const base = pickRandom(LYNX_BASES);
+    const amt = pickRandom(shifts);
+    setBaseColor(base);
+    setOddColor(shiftLightness(base, amt));
+    setOddIndex(randInt(0, 8));
+    setTimeLeft(100);
+  };
+
+  useEffect(() => { newRound(); }, []);
+
+  useEffect(() => {
+    if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const decay = Math.min(2 + d + Math.floor(score / 5), 5 + d);
+    intervalRef.current = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= decay) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, score)); return 0; }
+        return t - decay;
+      });
+    }, 130);
+    return () => clearInterval(intervalRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, oddIndex]);
+
+  const handleTap = (idx) => {
+    if (status !== "playing") return;
+    if (idx === oddIndex) { setScore((s) => s + 1); newRound(); }
+    else { clearInterval(intervalRef.current); setBest((b) => Math.max(b, score)); setStatus("ended"); }
+  };
+
+  const restart = () => { setScore(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Ojo de lince</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Encuentra el tono ligeramente distinto.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Aciertos <b>{score}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="timer-track"><div className="timer-fill" style={{ width: `${timeLeft}%` }} /></div>
+          <div className="attn-grid">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <button
+                key={i}
+                className="lynx-cell"
+                style={{ background: i === oddIndex ? oddColor : baseColor }}
+                onClick={() => handleTap(i)}
+              />
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Encontraste <b>{best}</b> tonos distintos a tiempo.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReactionGame() {
+  const d = getDifficulty();
+  const [phase, setPhase] = useState("idle");
+  const [lastMs, setLastMs] = useState(null);
+  const [bestMs, setBestMs] = useBest("reaccion", null);
+  const timeoutRef = useRef(null);
+  const startTimeRef = useRef(0);
+
+  useEffect(() => () => clearTimeout(timeoutRef.current), []);
+
+  const startRound = () => {
+    setPhase("esperando");
+    const delay = randInt(800, 3000 + d * 1500);
+    timeoutRef.current = setTimeout(() => {
+      startTimeRef.current = Date.now();
+      setPhase("ahora");
+    }, delay);
+  };
+
+  const handlePress = () => {
+    if (phase === "idle" || phase === "muyPronto" || phase === "resultado") {
+      startRound();
+    } else if (phase === "esperando") {
+      clearTimeout(timeoutRef.current);
+      setPhase("muyPronto");
+    } else if (phase === "ahora") {
+      const ms = Date.now() - startTimeRef.current;
+      setLastMs(ms);
+      setBestMs((b) => (b === null ? ms : Math.min(b, ms)));
+      setPhase("resultado");
+    }
+  };
+
+  const labels = {
+    idle: "Toca para empezar",
+    esperando: "Espera…",
+    ahora: "¡Toca ya!",
+    muyPronto: "Muy pronto — toca para reintentar",
+    resultado: `Tu tiempo: ${lastMs} ms — toca para otra ronda`,
+  };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Reacción rápida</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Toca en cuanto veas la señal.</p>
+      <div className="game-score-row"><span>Último <b>{lastMs ?? "—"} ms</b></span><span>Mejor <b>{bestMs ?? "—"} ms</b></span></div>
+      <button className={`reaction-pad reaction-${phase}`} onClick={handlePress}>{labels[phase]}</button>
+    </div>
+  );
+}
+
+function ClassifierGame() {
+  const d = getDifficulty();
+  const [num, setNum] = useState(0);
+  const [score, setScore] = useState(0);
+  const [best, setBest] = useBest("clasificador", 0);
+  const [status, setStatus] = useState("playing");
+  const [timeLeft, setTimeLeft] = useState(100);
+  const intervalRef = useRef(null);
+
+  const newRound = () => {
+    const skill = Math.min(Math.floor((best || 0) / 6), 5);
+    const range = Math.min(99 + score * 8 + skill * 10, 999);
+    setNum(randInt(1, range));
+    setTimeLeft(100);
+  };
+  useEffect(() => { newRound(); }, []);
+
+  useEffect(() => {
+    if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const decay = Math.min(3 + d + Math.floor(score / 5), 5 + d);
+    intervalRef.current = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= decay) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, score)); return 0; }
+        return t - decay;
+      });
+    }, 120);
+    return () => clearInterval(intervalRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, num]);
+
+  const answer = (choice) => {
+    if (status !== "playing") return;
+    const isEven = num % 2 === 0;
+    if ((choice === "par") === isEven) { setScore((s) => s + 1); newRound(); }
+    else { clearInterval(intervalRef.current); setBest((b) => Math.max(b, score)); setStatus("ended"); }
+  };
+
+  const restart = () => { setScore(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Clasificador rápido</p>
+      <p className="subline" style={{ marginBottom: 0 }}>¿Es par o impar?</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Aciertos <b>{score}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="timer-track"><div className="timer-fill" style={{ width: `${timeLeft}%` }} /></div>
+          <p className="math-question">{num}</p>
+          <div className="math-choices">
+            <button className="choice-btn" onClick={() => answer("par")}>Par</button>
+            <button className="choice-btn" onClick={() => answer("impar")}>Impar</button>
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Clasificaste <b>{best}</b> números a tiempo.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DigitSpanGame() {
+  const d = getDifficulty();
+  const [sequence, setSequence] = useState([]);
+  const [userPos, setUserPos] = useState(0);
+  const [current, setCurrent] = useState(null);
+  const [status, setStatus] = useState("idle");
+  const [best, setBest] = useBest("digitos", 0);
+
+  const play = async (seq) => {
+    setStatus("showing");
+    for (let i = 0; i < seq.length; i++) {
+      setCurrent(seq[i]);
+      await sleep(Math.max(320, 650 - d * 150));
+      setCurrent(null);
+      await sleep(Math.max(120, 250 - d * 60));
+    }
+    setStatus("input");
+    setUserPos(0);
+  };
+
+  const start = () => {
+    const first = Array.from({ length: 1 + d }, () => randInt(0, 9));

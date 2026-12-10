@@ -1,0 +1,255 @@
+      <div className="game-score-row"><span>Puntos <b>{score}</b></span><span>Mejor <b>{best}</b></span></div>
+      <div className="canvas-wrap">
+        <canvas ref={canvasRef} className="game-canvas" style={{ width: W, height: H }} onPointerDown={(e) => { e.preventDefault(); flap(); }} />
+        {status === "ready" && <div className="canvas-overlay">Toca para empezar</div>}
+        {status === "ended" && (
+          <div className="canvas-overlay">
+            <Sparkles size={24} color="var(--accent-strong)" />
+            <span>Llegaste a {score} {score === 1 ? "punto" : "puntos"}</span>
+            <button className="play-again-btn" onClick={again}>Jugar otra vez</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Burbujas — para distraerte y relajarte ----------
+function BubblesGame() {
+  const d = getDifficulty();
+  const W = 300;
+  const H = 400;
+  const canvasRef = useRef(null);
+  const [status, setStatus] = useState("ready");
+  const [score, setScore] = useState(0);
+  const [lives, setLives] = useState(5);
+  const [best, setBest] = useBest("burbujas", 0);
+  const g = useRef({ bubbles: [], pops: [], spawn: 0, score: 0, lives: 5 });
+
+  const draw = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== W * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#1a0d38");
+    bg.addColorStop(1, "#3b1a6e");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    g.current.bubbles.forEach((b) => {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = b.bad ? "rgba(229,72,77,0.55)" : `hsla(${b.hue},80%,75%,0.35)`;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = b.bad ? "#E5484D" : `hsla(${b.hue},85%,85%,0.9)`;
+      ctx.stroke();
+      if (b.bad) { ctx.fillStyle = "#fff"; ctx.font = "700 16px sans-serif"; ctx.textAlign = "center"; ctx.fillText("✕", b.x, b.y + 5); }
+    });
+    g.current.pops.forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,255,${Math.max(0, 1 - p.t / 18)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+  };
+
+  useEffect(() => { draw(); });
+
+  const loseLife = () => {
+    const st = g.current;
+    st.lives -= 1;
+    setLives(st.lives);
+    if (st.lives <= 0) {
+      setStatus("ended");
+      setBest((b) => Math.max(b, st.score));
+    }
+  };
+
+  useRaf(status === "playing", (dt) => {
+    const st = g.current;
+    st.spawn -= dt * 16.667;
+    if (st.spawn <= 0) {
+      const r = randInt(20, 32);
+      st.bubbles.push({ x: randInt(r + 4, W - r - 4), y: H + r, r, hue: randInt(250, 310), bad: d >= 1 && Math.random() < 0.1 + d * 0.04, sp: 0.8 + d * 0.25 + st.score * 0.012 + Math.random() * 0.4 });
+      st.spawn = Math.max(330, 900 - st.score * 12 - d * 150);
+    }
+    st.bubbles.forEach((b) => { b.y -= b.sp * dt; });
+    const escaped = st.bubbles.filter((b) => b.y < -b.r);
+    st.bubbles = st.bubbles.filter((b) => b.y >= -b.r);
+    escaped.forEach((b) => { if (!b.bad) loseLife(); });
+    st.pops.forEach((p) => { p.t += dt; p.r += 1.4 * dt; });
+    st.pops = st.pops.filter((p) => p.t < 18);
+    draw();
+  });
+
+  const handleDown = (e) => {
+    e.preventDefault();
+    if (status !== "playing") return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * W;
+    const y = ((e.clientY - rect.top) / rect.height) * H;
+    const st = g.current;
+    let hitIndex = -1;
+    for (let i = st.bubbles.length - 1; i >= 0; i--) {
+      const b = st.bubbles[i];
+      if (Math.hypot(b.x - x, b.y - y) <= b.r + 8) { hitIndex = i; break; }
+    }
+    if (hitIndex < 0) return;
+    const b = st.bubbles[hitIndex];
+    st.bubbles.splice(hitIndex, 1);
+    st.pops.push({ x: b.x, y: b.y, r: b.r, t: 0 });
+    if (b.bad) loseLife();
+    else { st.score += 1; setScore(st.score); }
+  };
+
+  const start = () => {
+    g.current = { bubbles: [], pops: [], spawn: 0, score: 0, lives: 5 };
+    setScore(0);
+    setLives(5);
+    setStatus("playing");
+  };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Burbujas</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Revienta las burbujas antes de que lleguen arriba.{d >= 1 ? " Evita las rojas ✕." : ""}</p>
+      <div className="game-score-row"><span>Puntos <b>{score}</b></span><span>Vidas <b>{"♥".repeat(Math.max(0, lives))}</b></span><span>Mejor <b>{best}</b></span></div>
+      <div className="canvas-wrap">
+        <canvas ref={canvasRef} className="game-canvas" style={{ width: W, height: H }} onPointerDown={handleDown} />
+        {status === "ready" && (
+          <div className="canvas-overlay"><button className="play-again-btn" onClick={start}>Empezar</button></div>
+        )}
+        {status === "ended" && (
+          <div className="canvas-overlay">
+            <Sparkles size={24} color="var(--accent-strong)" />
+            <span>Reventaste {score} {score === 1 ? "burbuja" : "burbujas"}</span>
+            <button className="play-again-btn" onClick={start}>Jugar otra vez</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Color vs. palabra (Stroop) — control de impulsos ----------
+const STROOP_COLORS = [
+  { name: "ROJO", css: "#E5484D" },
+  { name: "AZUL", css: "#4C7DFF" },
+  { name: "VERDE", css: "#2FA36B" },
+  { name: "AMARILLO", css: "#E0A800" },
+];
+
+function StroopGame() {
+  const d = getDifficulty();
+  const [word, setWord] = useState(0);
+  const [ink, setInk] = useState(1);
+  const [order, setOrder] = useState([0, 1, 2, 3]);
+  const [score, setScore] = useState(0);
+  const [best, setBest] = useBest("stroop", 0);
+  const [status, setStatus] = useState("playing");
+  const [timeLeft, setTimeLeft] = useState(100);
+  const [roundId, setRoundId] = useState(0);
+  const intervalRef = useRef(null);
+
+  const newRound = () => {
+    const w = randInt(0, 3);
+    const sameChance = [0.3, 0.2, 0.1][d];
+    let i = w;
+    if (Math.random() >= sameChance) { do { i = randInt(0, 3); } while (i === w); }
+    setWord(w);
+    setInk(i);
+    setOrder(d >= 2 ? shuffleArray([0, 1, 2, 3]) : [0, 1, 2, 3]);
+    setTimeLeft(100);
+    setRoundId((r) => r + 1);
+  };
+
+  useEffect(() => { newRound(); }, []);
+
+  useEffect(() => {
+    if (status !== "playing") { clearInterval(intervalRef.current); return undefined; }
+    const decay = Math.min(2 + d + Math.floor(score / 6), 6 + d);
+    intervalRef.current = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= decay) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, score)); return 0; }
+        return t - decay;
+      });
+    }, 130);
+    return () => clearInterval(intervalRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, roundId]);
+
+  const answer = (idx) => {
+    if (status !== "playing") return;
+    if (idx === ink) { setScore((s) => s + 1); newRound(); }
+    else { clearInterval(intervalRef.current); setBest((b) => Math.max(b, score)); setStatus("ended"); }
+  };
+
+  const restart = () => { setScore(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Color vs. palabra</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Toca el nombre del COLOR con el que está escrita la palabra, no lo que dice.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Aciertos <b>{score}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="timer-track"><div className="timer-fill" style={{ width: `${timeLeft}%` }} /></div>
+          <p className="math-question" style={{ color: STROOP_COLORS[ink].css, fontSize: 38 }}>{STROOP_COLORS[word].name}</p>
+          <div className="stroop-choices">
+            {order.map((idx) => (
+              <button key={idx} className="choice-btn" style={{ fontSize: 14, padding: "14px 10px" }} onClick={() => answer(idx)}>{STROOP_COLORS[idx].name}</button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Acertaste <b>{best}</b> seguidas. Frenar el impulso también se entrena.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Memoria en movimiento (N-back) — memoria de trabajo ----------
+function NBackGame() {
+  const d = getDifficulty();
+  const n = 1 + d;
+  const TOTAL = 24;
+  const [status, setStatus] = useState("idle"); // idle | playing | ended
+  const [cell, setCell] = useState(-1);
+  const [hits, setHits] = useState(0);
+  const [errors, setErrors] = useState(0);
+  const [trial, setTrial] = useState(0);
+  const [flash, setFlash] = useState(null);
+  const [best, setBest] = useBest("nback", 0);
+  const hist = useRef([]);
+  const wasMatch = useRef(false);
+  const responded = useRef(false);
+  const hitsRef = useRef(0);
+  const errorsRef = useRef(0);
+  const timers = useRef([]);
+
+  const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.current.push(id); return id; };
+  const showFlash = (kind) => { setFlash(kind); later(() => setFlash(null), 350); };
+  const clearAll = () => { timers.current.forEach(clearTimeout); timers.current = []; };
+  useEffect(() => clearAll, []);
+
+  const finish = () => {
+    clearAll();
+    setCell(-1);
+    setStatus("ended");
+    setBest((b) => Math.max(b, hitsRef.current));
+  };
+
+  const step = () => {
+    const h = hist.current;
+    if (h.length > 0 && wasMatch.current && !responded.current) {
+      errorsRef.current += 1;
+      setErrors(errorsRef.current);

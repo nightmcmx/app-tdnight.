@@ -1,0 +1,213 @@
+import { useState, useEffect } from "react";
+import { ArrowLeft, Check, Trash2, ListChecks, Wind, Phone, LifeBuoy, CloudRain, Heart, Copy } from "lucide-react";
+import { loadLocal, saveLocal, todayISO, pickRandom, timeAgo } from "./helpers";
+
+// ===================================================================
+// CALMA — bajones, ansiedad y ayuda (actualización 2)
+// Todo se guarda solo en el teléfono (localStorage). No sustituye a tu
+// terapeuta/psiquiatra: es una caja de herramientas para el momento difícil.
+// ===================================================================
+const CRISIS_LINE = { name: "Línea de la Vida (México)", tel: "8009112000", label: "800 911 2000" };
+
+const LOW_MINIMUM = [
+  { id: "agua", label: "Tomar un vaso de agua" },
+  { id: "comer", label: "Comer algo (aunque sea poquito)" },
+  { id: "meds", label: "Tomar mis medicamentos (si me tocan)" },
+  { id: "luz", label: "Abrir la cortina o salir a que me dé la luz" },
+  { id: "cara", label: "Lavarme la cara o cambiarme de ropa" },
+  { id: "persona", label: "Mandarle un mensaje a alguien" },
+];
+
+const TINY_STEPS = [
+  "Siéntate y cuenta 10 respiraciones lentas.",
+  "Pon una canción que te guste y solo escúchala.",
+  "Acomoda UNA sola cosa a tu alrededor.",
+  "Asómate a una ventana o a la puerta por 3 minutos.",
+  "Escribe una sola frase en Notas sobre cómo te sientes.",
+  "Estira brazos y cuello despacio, por un minuto.",
+  "Toma agua despacio, un sorbo a la vez.",
+  "Abraza una almohada o a tu mascota un rato.",
+  "Recuéstate 5 minutos con la luz baja, sin pantalla.",
+  "Mándale un emoji a alguien de confianza.",
+];
+
+const SELF_KIND = [
+  "Estar mal no es flojera ni falta de ganas: la depresión agota de verdad.",
+  "Hoy no tienes que rendir. Pasar el día ya es suficiente.",
+  "No tienes que arreglarlo todo ahora. Solo el siguiente paso pequeño.",
+  "Lo que sientes es real, pero no es permanente. Los bajones pasan, aunque ahorita no lo parezca.",
+  "Si hoy solo pudiste levantarte y comer, hiciste algo importante.",
+  "Háblate como le hablarías a un amigo que se siente así.",
+];
+
+const CALM_PHRASES = [
+  "Esto es ansiedad. Es muy incómodo, pero va a bajar.",
+  "Ya pasé por esto antes y pasó.",
+  "No tengo que resolver nada ahora. Solo respirar.",
+  "Mi cuerpo está en modo alarma. Puedo ir más despacio.",
+  "Los síntomas suben, llegan a un pico y bajan.",
+  "Estoy aquí, estoy respirando, ahorita estoy a salvo en este momento.",
+];
+
+const GROUNDING = [
+  "Mira a tu alrededor y nombra 5 cosas que puedes VER.",
+  "Toca 4 cosas y fíjate cómo se sienten (la ropa, la mesa, tu celular…).",
+  "Escucha 3 sonidos, cerca o lejos.",
+  "Encuentra 2 olores (o recuerda 2 que te gusten).",
+  "Nombra 1 cosa buena de ti o de hoy, aunque sea chiquita.",
+];
+
+const EPISODE_TYPES = [
+  { id: "bajon", label: "Bajón" },
+  { id: "ansiedad", label: "Ansiedad" },
+  { id: "crisis", label: "Crisis de ansiedad" },
+];
+
+function cleanPhone(p) {
+  return String(p || "").replace(/[^0-9+]/g, "");
+}
+
+// Respiración guiada: inhala 4 s, exhala 6 s (la exhalación larga ayuda a bajar la alarma).
+function BreathingGuide() {
+  const IN = 4;
+  const OUT = 6;
+  const [running, setRunning] = useState(false);
+  const [phase, setPhase] = useState("inhala");
+  const [sec, setSec] = useState(0);
+  const [cycles, setCycles] = useState(0);
+
+  useEffect(() => {
+    if (!running) return undefined;
+    const id = setInterval(() => setSec((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running) return;
+    if (phase === "inhala" && sec >= IN) { setPhase("exhala"); setSec(0); }
+    else if (phase === "exhala" && sec >= OUT) { setPhase("inhala"); setSec(0); setCycles((c) => c + 1); }
+  }, [sec, phase, running]);
+
+  const start = () => { setPhase("inhala"); setSec(0); setCycles(0); setRunning(true); };
+  const stop = () => { setRunning(false); setSec(0); setPhase("inhala"); };
+  const left = Math.max(1, (phase === "inhala" ? IN : OUT) - sec);
+  const big = running && phase === "inhala";
+
+  return (
+    <div className="breath-wrap">
+      <div className="breath-circle" style={{ transform: `scale(${big ? 1 : 0.7})`, transitionDuration: `${phase === "inhala" ? IN : OUT}s` }}>
+        {running ? left : ""}
+      </div>
+      <p className="focus-caption" style={{ margin: 0, fontSize: 15 }}>
+        {running ? (phase === "inhala" ? "Inhala por la nariz…" : "Exhala despacio por la boca…") : "Toca para empezar. Sin prisa."}
+      </p>
+      {running && <p className="calma-hint">Respiraciones completas: {cycles}</p>}
+      {running ? (
+        <button className="editor-btn ghost" onClick={stop}>Parar</button>
+      ) : (
+        <button className="editor-btn primary" style={{ flex: "0 0 auto", padding: "12px 28px" }} onClick={start}>Empezar a respirar</button>
+      )}
+      <p className="calma-hint" style={{ textAlign: "center", maxWidth: 260 }}>Lo importante es que el aire salga más lento de lo que entró. Si te mareas, respira normal un momento.</p>
+    </div>
+  );
+}
+
+// Aterrizaje 5-4-3-2-1: lleva la atención del pensamiento al presente.
+function GroundingGuide() {
+  const [step, setStep] = useState(0);
+  const done = step >= GROUNDING.length;
+  return (
+    <div className="breath-wrap">
+      {!done ? (
+        <>
+          <p className="calma-hint">Paso {step + 1} de {GROUNDING.length}</p>
+          <div className="calma-hero" style={{ textAlign: "center", fontSize: 17, width: "100%", boxSizing: "border-box" }}>{GROUNDING[step]}</div>
+          <button className="editor-btn primary" style={{ flex: "0 0 auto", padding: "12px 28px" }} onClick={() => setStep((s) => s + 1)}>Listo, siguiente</button>
+        </>
+      ) : (
+        <>
+          <div className="calma-hero" style={{ textAlign: "center", width: "100%", boxSizing: "border-box" }}>Muy bien. Estás aquí, en este momento. Respira una vez más, lento.</div>
+          <button className="editor-btn ghost" onClick={() => setStep(0)}>Repetir</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function PlanList({ title, hint, items, onAdd, onRemove, placeholder }) {
+  const [text, setText] = useState("");
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    onAdd(t);
+    setText("");
+  };
+  return (
+    <div className="note-editor" style={{ marginBottom: 14 }}>
+      <p className="focus-caption" style={{ margin: 0 }}><b>{title}</b></p>
+      {hint && <p className="calma-hint">{hint}</p>}
+      {items.map((it, i) => (
+        <div className="thought-item" key={`${i}-${it}`}>
+          <span>{it}</span>
+          <button onClick={() => onRemove(i)} aria-label="Quitar"><Trash2 size={15} /></button>
+        </div>
+      ))}
+      <input className="note-label-input" placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+      <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={add}>Agregar</button>
+    </div>
+  );
+}
+
+export function CalmaTab({ onBack }) {
+  const [view, setView] = useState("inicio"); // inicio | bajon | ansiedad | ayuda | plan | registro
+  const [anxTab, setAnxTab] = useState("respirar");
+
+  const [plan, setPlan] = useState(() => {
+    const p = loadLocal("tdnight_calma_plan", null);
+    return { signs: [], helps: [], reasons: [], contacts: [], ...(p || {}) };
+  });
+  useEffect(() => { saveLocal("tdnight_calma_plan", plan); }, [plan]);
+  const addTo = (key) => (text) => setPlan((p) => ({ ...p, [key]: [...p[key], text] }));
+  const removeFrom = (key) => (idx) => setPlan((p) => ({ ...p, [key]: p[key].filter((_, i) => i !== idx) }));
+
+  const [cName, setCName] = useState("");
+  const [cPhone, setCPhone] = useState("");
+  const addContact = () => {
+    const phone = cleanPhone(cPhone);
+    if (!cName.trim() || !phone) return;
+    setPlan((p) => ({ ...p, contacts: [...p.contacts, { id: Date.now(), name: cName.trim(), phone }] }));
+    setCName(""); setCPhone("");
+  };
+  const removeContact = (id) => setPlan((p) => ({ ...p, contacts: p.contacts.filter((c) => c.id !== id) }));
+
+  // "Lo mínimo de hoy": se reinicia solo cada día.
+  const minKey = `tdnight_calma_min_${todayISO()}`;
+  const [minDone, setMinDone] = useState(() => loadLocal(minKey, {}));
+  useEffect(() => { saveLocal(minKey, minDone); }, [minDone, minKey]);
+  const minCount = LOW_MINIMUM.filter((m) => minDone[m.id]).length;
+
+  const [tiny, setTiny] = useState(() => pickRandom(TINY_STEPS));
+  const [kind] = useState(() => pickRandom(SELF_KIND));
+  const [phrase, setPhrase] = useState(() => pickRandom(CALM_PHRASES));
+
+  // Registro de episodios
+  const [log, setLog] = useState(() => loadLocal("tdnight_calma_log", []));
+  useEffect(() => { saveLocal("tdnight_calma_log", log); }, [log]);
+  const [epType, setEpType] = useState("bajon");
+  const [epLevel, setEpLevel] = useState(5);
+  const [epTrigger, setEpTrigger] = useState("");
+  const [epHelped, setEpHelped] = useState("");
+  const [copyMsg, setCopyMsg] = useState("");
+  const saveEpisode = () => {
+    setLog((l) => [{ id: Date.now(), ts: Date.now(), dateISO: todayISO(), type: epType, level: epLevel, trigger: epTrigger.trim(), helped: epHelped.trim() }, ...l]);
+    setEpTrigger(""); setEpHelped(""); setEpLevel(5);
+    setCopyMsg("Guardado.");
+  };
+  const typeLabel = (id) => EPISODE_TYPES.find((t) => t.id === id)?.label || id;
+  const copySummary = async () => {
+    const lines = log.slice(0, 30).map((e) => `${e.dateISO} · ${typeLabel(e.type)} · intensidad ${e.level}/10${e.trigger ? ` · lo que pasó: ${e.trigger}` : ""}${e.helped ? ` · me ayudó: ${e.helped}` : ""}`);
+    const text = lines.length ? `Mis episodios recientes:\n${lines.join("\n")}` : "Aún no tengo episodios registrados.";
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyMsg("Resumen copiado. Pégalo en un mensaje o nota para tu terapeuta o psiquiatra.");
+    } catch (e) {

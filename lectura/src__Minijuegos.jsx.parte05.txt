@@ -1,0 +1,256 @@
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PatternGame() {
+  const d = getDifficulty();
+  const shownLen = 6 - d;
+  const [sequenceShown, setSequenceShown] = useState([]);
+  const [correctKey, setCorrectKey] = useState("sage");
+  const [choices, setChoices] = useState([]);
+  const [streak, setStreak] = useState(0);
+  const [best, setBest] = useBest("patrones", 0);
+  const [status, setStatus] = useState("playing");
+
+  const newRound = () => {
+    const skill = Math.min(Math.floor((best || 0) / 4), 3);
+    const maxUnit = Math.min(3 + Math.floor(streak / 4) + Math.floor(skill / 2), 4, shownLen - 1);
+    const unitLen = randInt(2, maxUnit);
+    const unit = shuffleArray(TILE_COLORS).slice(0, unitLen);
+    const shown = Array.from({ length: shownLen }).map((_, i) => unit[i % unitLen]);
+    const correct = unit[shownLen % unitLen];
+    const others = shuffleArray(TILE_COLORS.filter((k) => k !== correct)).slice(0, 2);
+    setSequenceShown(shown);
+    setCorrectKey(correct);
+    setChoices(shuffleArray([correct, ...others]));
+  };
+
+  useEffect(() => { newRound(); }, []);
+
+  const handleAnswer = (key) => {
+    if (status !== "playing") return;
+    if (key === correctKey) { setStreak((s) => s + 1); newRound(); }
+    else { setBest((b) => Math.max(b, streak)); setStatus("ended"); }
+  };
+
+  const restart = () => { setStreak(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Detector de patrones</p>
+      <p className="subline" style={{ marginBottom: 0 }}>¿Qué color sigue en la secuencia?</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Racha <b>{streak}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="pattern-row">
+            {sequenceShown.map((k, i) => <div key={i} className={`pattern-swatch tile-${k}`} />)}
+            <div className="pattern-swatch pattern-blank">?</div>
+          </div>
+          <div className="math-choices">
+            {choices.map((k) => (
+              <button key={k} className={`tile-choice tile-${k}`} onClick={() => handleAnswer(k)} />
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Detectaste <b>{best}</b> patrones seguidos.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SearchGame() {
+  const d = getDifficulty();
+  const [grid, setGrid] = useState([]);
+  const [target, setTarget] = useState("🍀");
+  const [targetCount, setTargetCount] = useState(0);
+  const [choices, setChoices] = useState([]);
+  const [streak, setStreak] = useState(0);
+  const [best, setBest] = useBest("busqueda", 0);
+  const [status, setStatus] = useState("playing");
+  const [timeLeft, setTimeLeft] = useState(100);
+  const [roundId, setRoundId] = useState(0);
+  const intervalRef = useRef(null);
+
+  const newRound = () => {
+    const [t, other] = shuffleArray(EMOJI_SET).slice(0, 2); // OJO: no llamar "d" a este: pisaría la dificultad (d) y daría NaN
+    const skill = Math.min(Math.floor((best || 0) / 4), 4);
+    const maxCount = Math.min(6 + d * 2 + Math.floor(streak / 2) + skill, 12);
+    const count = randInt(2, maxCount);
+    const arr = Array.from({ length: 16 }).map((_, i) => (i < count ? t : other));
+    setGrid(shuffleArray(arr));
+    setTarget(t);
+    setTargetCount(count);
+    const wrongOpts = new Set();
+    let guard = 0;
+    while (wrongOpts.size < 2 && guard < 30) {
+      guard++;
+      const w = count + pickRandom([-2, -1, 1, 2]);
+      if (w >= 1 && w <= 12 && w !== count) wrongOpts.add(w);
+    }
+    setChoices(shuffleArray([count, ...wrongOpts]));
+    setTimeLeft(100);
+    setRoundId((r) => r + 1);
+  };
+
+  useEffect(() => { newRound(); }, []);
+
+  useEffect(() => {
+    if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const decay = Math.min(2 + d + Math.floor(streak / 4), 4 + d);
+    intervalRef.current = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= decay) { clearInterval(intervalRef.current); setStatus("ended"); setBest((b) => Math.max(b, streak)); return 0; }
+        return t - decay;
+      });
+    }, 130);
+    return () => clearInterval(intervalRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, roundId]);
+
+  const handleAnswer = (count) => {
+    if (status !== "playing") return;
+    if (count === targetCount) { setStreak((s) => s + 1); newRound(); }
+    else { clearInterval(intervalRef.current); setBest((b) => Math.max(b, streak)); setStatus("ended"); }
+  };
+
+  const restart = () => { setStreak(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Buscapalabras rápido</p>
+      <p className="subline" style={{ marginBottom: 0 }}>¿Cuántos {target} hay en la cuadrícula?</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Racha <b>{streak}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="timer-track"><div className="timer-fill" style={{ width: `${timeLeft}%` }} /></div>
+          <div className="search-grid">
+            {grid.map((s, i) => <div key={i} className="search-cell">{s}</div>)}
+          </div>
+          <div className="math-choices">
+            {choices.map((c) => <button key={c} className="choice-btn" onClick={() => handleAnswer(c)}>{c}</button>)}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Acertaste <b>{best}</b> búsquedas seguidas.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// ===================================================================
+// JUEGOS NUEVOS (v. 1.0)
+// ===================================================================
+
+// ---------- Vuelo nocturno (tipo Flappy Bird) — para distraerte ----------
+function FlappyGame() {
+  const d = getDifficulty();
+  const W = 300;
+  const H = 420;
+  const canvasRef = useRef(null);
+  const [status, setStatus] = useState("ready"); // ready | playing | ended
+  const [score, setScore] = useState(0);
+  const [best, setBest] = useBest("vuelo", 0);
+  const stars = useRef(Array.from({ length: 28 }, () => ({ x: randInt(0, W), y: randInt(0, H - 40), r: Math.random() * 1.3 + 0.3 })));
+  const g = useRef({ y: H / 2, vy: 0, pipes: [], score: 0 });
+
+  const draw = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== W * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#0f0820");
+    bg.addColorStop(1, "#2e1665");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    stars.current.forEach((s) => { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); });
+    const st = g.current;
+    st.pipes.forEach((p) => {
+      ctx.fillStyle = "#a78bfa";
+      ctx.shadowColor = "#a78bfa";
+      ctx.shadowBlur = 10;
+      ctx.fillRect(p.x, 0, 46, p.gapY - p.gap / 2);
+      ctx.fillRect(p.x, p.gapY + p.gap / 2, 46, H);
+      ctx.shadowBlur = 0;
+    });
+    ctx.fillStyle = "#1a0d38";
+    ctx.fillRect(0, H - 14, W, 14);
+    ctx.save();
+    ctx.translate(70, st.y);
+    ctx.rotate(Math.max(-0.5, Math.min(0.9, st.vy * 0.06)));
+    ctx.shadowColor = "#ffd166";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#0f0820";
+    ctx.beginPath(); ctx.arc(4, -3, 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "#fff";
+    ctx.font = "600 30px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(st.score), W / 2, 56);
+  };
+
+  useEffect(() => { draw(); });
+
+  const endGame = () => {
+    setStatus("ended");
+    setBest((b) => Math.max(b, g.current.score));
+  };
+
+  useRaf(status === "playing", (dt) => {
+    const st = g.current;
+    const speed = Math.min(3.6, 1.9 + d * 0.3 + st.score * 0.03);
+    const gap = Math.max(90, 142 - d * 14 - Math.floor(st.score / 5) * 2);
+    st.vy += 0.38 * dt;
+    st.y += st.vy * dt;
+    const last = st.pipes[st.pipes.length - 1];
+    if (!last || last.x < W - 175) {
+      st.pipes.push({ x: W + 10, gapY: randInt(Math.ceil(gap / 2) + 34, H - 14 - Math.ceil(gap / 2) - 34), gap, passed: false });
+    }
+    st.pipes.forEach((p) => { p.x -= speed * dt; });
+    st.pipes = st.pipes.filter((p) => p.x > -60);
+    let dead = st.y - 10 < 0 || st.y + 10 > H - 14;
+    st.pipes.forEach((p) => {
+      if (!p.passed && p.x + 46 < 70 - 10) {
+        p.passed = true;
+        st.score += 1;
+        setScore(st.score);
+      }
+      if (70 + 9 > p.x && 70 - 9 < p.x + 46) {
+        if (st.y - 9 < p.gapY - p.gap / 2 || st.y + 9 > p.gapY + p.gap / 2) dead = true;
+      }
+    });
+    draw();
+    if (dead) endGame();
+  });
+
+  const reset = () => { g.current = { y: H / 2, vy: 0, pipes: [], score: 0 }; setScore(0); };
+  const flap = () => {
+    if (status === "ready") { reset(); setStatus("playing"); g.current.vy = -6.3; }
+    else if (status === "playing") g.current.vy = -6.3;
+  };
+  const again = () => { reset(); setStatus("ready"); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Vuelo nocturno</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Toca para volar. Pasa entre los tubos sin chocar.</p>

@@ -1,0 +1,192 @@
+import { useState, useEffect } from "react";
+import { ArrowLeft, Trash2, ArrowLeftRight } from "lucide-react";
+import { loadLocal, saveLocal } from "./helpers";
+
+// ===================================================================
+// FINANZAS
+// ===================================================================
+const EXPENSE_CATEGORIES = ["Pasajes", "Pagos de Fer", "Compras tontas", "Urgencias", "Otro"];
+const CARD_TYPES = [
+  { id: "movilidad", label: "Movilidad", emoji: "🚌" },
+  { id: "tarjeta", label: "Otra tarjeta", emoji: "💳" },
+];
+
+export function FinanzasTab({ onBack }) {
+  const [incomes, setIncomes] = useState(() => loadLocal("unpaso_incomes", []));
+  useEffect(() => { saveLocal("unpaso_incomes", incomes); }, [incomes]);
+  const [expenses, setExpenses] = useState(() => loadLocal("unpaso_expenses", []));
+  useEffect(() => { saveLocal("unpaso_expenses", expenses); }, [expenses]);
+  // Tarjetas (movilidad u otras) y traspasos entre cuentas. El efectivo siempre existe.
+  const [cards, setCards] = useState(() => loadLocal("tdnight_fin_cards", []));
+  useEffect(() => { saveLocal("tdnight_fin_cards", cards); }, [cards]);
+  const [transfers, setTransfers] = useState(() => loadLocal("tdnight_fin_transfers", []));
+  useEffect(() => { saveLocal("tdnight_fin_transfers", transfers); }, [transfers]);
+
+  const [finView, setFinView] = useState("resumen");
+
+  const accounts = [{ id: "efectivo", name: "Efectivo", type: "efectivo" }, ...cards];
+  const accEmoji = (a) => (a.type === "efectivo" ? "💵" : a.type === "movilidad" ? "🚌" : "💳");
+  const validAcc = (id) => (id && accounts.some((a) => a.id === id) ? id : "efectivo");
+  const accName = (id) => accounts.find((a) => a.id === validAcc(id))?.name || "Efectivo";
+  const sum = (arr) => arr.reduce((s, x) => s + x.amount, 0);
+  const balanceOf = (id) =>
+    sum(incomes.filter((i) => validAcc(i.account) === id))
+    - sum(expenses.filter((e) => validAcc(e.account) === id))
+    + sum(transfers.filter((t) => validAcc(t.to) === id))
+    - sum(transfers.filter((t) => validAcc(t.from) === id));
+  const money = (n) => `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(2)}`;
+
+  const AccountPicker = ({ value, onChange }) => (
+    <div className="filter-row">
+      {accounts.map((a) => (
+        <button key={a.id} className={`filter-chip ${value === a.id ? "active" : ""}`} onClick={() => onChange(a.id)}>{accEmoji(a)} {a.name}</button>
+      ))}
+    </div>
+  );
+
+  const [incAmount, setIncAmount] = useState("");
+  const [incSource, setIncSource] = useState("");
+  const [incAccount, setIncAccount] = useState("efectivo");
+  const addIncome = () => {
+    const amount = parseFloat(incAmount);
+    if (!amount || amount <= 0) return;
+    setIncomes((i) => [{ id: Date.now(), amount, source: incSource.trim() || "Ingreso", account: validAcc(incAccount) }, ...i]);
+    setIncAmount(""); setIncSource("");
+  };
+  const removeIncome = (id) => setIncomes((i) => i.filter((x) => x.id !== id));
+
+  const [expAmount, setExpAmount] = useState("");
+  const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
+  const [expAccount, setExpAccount] = useState("efectivo");
+  const pickExpAccount = (id) => {
+    setExpAccount(id);
+    // Si pagas con la tarjeta de movilidad, casi siempre es un pasaje.
+    if (accounts.find((a) => a.id === id)?.type === "movilidad") setExpCategory("Pasajes");
+  };
+  const addExpense = () => {
+    const amount = parseFloat(expAmount);
+    if (!amount || amount <= 0) return;
+    setExpenses((e) => [{ id: Date.now(), amount, category: expCategory, account: validAcc(expAccount) }, ...e]);
+    setExpAmount("");
+  };
+  const removeExpense = (id) => setExpenses((e) => e.filter((x) => x.id !== id));
+
+  // Cambiar la cuenta de un movimiento ya guardado (sirve para los movimientos viejos).
+  const reassign = (kind, id, acc) => {
+    const apply = (list) => list.map((x) => (x.id === id ? { ...x, account: acc } : x));
+    if (kind === "in") setIncomes(apply); else setExpenses(apply);
+  };
+
+  // Cuentas: agregar tarjetas y mover dinero entre cuentas.
+  const [cardName, setCardName] = useState("");
+  const [cardType, setCardType] = useState("movilidad");
+  const [cardMsg, setCardMsg] = useState("");
+  const addCard = () => {
+    const name = cardName.trim() || (cardType === "movilidad" ? "Tarjeta de movilidad" : "Tarjeta");
+    setCards((c) => [...c, { id: `c${Date.now()}`, name, type: cardType }]);
+    setCardName(""); setCardMsg("");
+  };
+  const removeCard = (id) => {
+    const used = incomes.some((i) => i.account === id) || expenses.some((e) => e.account === id) || transfers.some((t) => t.from === id || t.to === id);
+    if (used) { setCardMsg("Esa tarjeta ya tiene movimientos. Bórralos o cámbiales la cuenta primero."); return; }
+    setCards((c) => c.filter((x) => x.id !== id));
+    setCardMsg("");
+  };
+
+  const [trFrom, setTrFrom] = useState("efectivo");
+  const [trTo, setTrTo] = useState("efectivo");
+  const [trAmount, setTrAmount] = useState("");
+  const [trMsg, setTrMsg] = useState("");
+  const addTransfer = () => {
+    const amount = parseFloat(trAmount);
+    if (!amount || amount <= 0) { setTrMsg("Escribe un monto."); return; }
+    if (validAcc(trFrom) === validAcc(trTo)) { setTrMsg("Elige dos cuentas distintas."); return; }
+    setTransfers((t) => [{ id: Date.now(), amount, from: validAcc(trFrom), to: validAcc(trTo) }, ...t]);
+    setTrAmount(""); setTrMsg("Listo, dinero movido.");
+  };
+  const removeTransfer = (id) => setTransfers((t) => t.filter((x) => x.id !== id));
+
+  const totalIncome = sum(incomes);
+  const totalExpenses = sum(expenses);
+  const balance = totalIncome - totalExpenses; // los traspasos no cambian el total
+
+  const byCategory = EXPENSE_CATEGORIES.map((cat) => ({
+    cat, total: expenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0),
+  })).filter((c) => c.total > 0);
+
+  const legacyCount = [...incomes, ...expenses].filter((m) => !m.account).length;
+
+  const [calcInput, setCalcInput] = useState("");
+  const [calcResult, setCalcResult] = useState(null);
+  const evalCalc = () => {
+    const expr = calcInput.trim();
+    if (!expr) return;
+    if (!/^[0-9+\-*/().\s]+$/.test(expr)) { setCalcResult("Solo números y + - * / ( )"); return; }
+    try {
+      // eslint-disable-next-line no-new-func
+      const result = Function(`"use strict"; return (${expr});`)();
+      setCalcResult(Number.isFinite(result) ? String(Math.round(result * 100) / 100) : "Error");
+    } catch (e) {
+      setCalcResult("Error");
+    }
+  };
+
+  const movements = [
+    ...incomes.map((i) => ({ ...i, kind: "in" })),
+    ...expenses.map((e) => ({ ...e, kind: "out" })),
+    ...transfers.map((t) => ({ ...t, kind: "move" })),
+  ].sort((a, b) => b.id - a.id);
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+      <p className="greeting">Finanzas</p>
+      <p className="subline">Sin sueldo fijo, pero con control.</p>
+
+      <div className="subtab-row" style={{ flexWrap: "wrap" }}>
+        <button className={`subtab-btn ${finView === "resumen" ? "active" : ""}`} onClick={() => setFinView("resumen")}>Resumen</button>
+        <button className={`subtab-btn ${finView === "movimientos" ? "active" : ""}`} onClick={() => setFinView("movimientos")}>Movimientos</button>
+        <button className={`subtab-btn ${finView === "cuentas" ? "active" : ""}`} onClick={() => setFinView("cuentas")}>Cuentas</button>
+        <button className={`subtab-btn ${finView === "calculadora" ? "active" : ""}`} onClick={() => setFinView("calculadora")}>Calculadora</button>
+      </div>
+
+      {finView === "resumen" && (
+        <>
+          <div className="progress-hero" style={{ marginBottom: 16 }}>
+            <div className="progress-number" style={{ color: balance >= 0 ? "var(--accent-strong)" : "var(--coral)" }}>{money(balance)}</div>
+            <div className="stat-label">en conjunto (todo lo que tienes)</div>
+          </div>
+
+          <p className="focus-caption" style={{ margin: "0 0 8px" }}><b>Por cuenta</b></p>
+          <div className="notes-list" style={{ marginBottom: 16 }}>
+            {accounts.map((a) => {
+              const b = balanceOf(a.id);
+              return (
+                <div className="thought-item" key={a.id} style={{ alignItems: "center" }}>
+                  <span>{accEmoji(a)} {a.name}{a.type !== "efectivo" && <span className="fin-tag">{a.type === "movilidad" ? "Movilidad" : "Tarjeta"}</span>}</span>
+                  <b style={{ color: b >= 0 ? "var(--ink)" : "var(--coral)" }}>{money(b)}</b>
+                </div>
+              );
+            })}
+          </div>
+          {cards.length === 0 && <p className="fin-hint" style={{ marginBottom: 14 }}>Tip: en <b>Cuentas</b> puedes agregar tu tarjeta de movilidad u otras tarjetas para separar tu dinero.</p>}
+          {legacyCount > 0 && cards.length > 0 && <p className="fin-hint" style={{ marginBottom: 14 }}>Tienes {legacyCount} movimiento(s) de antes que cuentan como efectivo. En <b>Movimientos</b> puedes cambiarles la cuenta.</p>}
+
+          <div className="stat-row" style={{ marginBottom: 16 }}>
+            <div className="stat-card"><div className="stat-value">${totalIncome.toFixed(2)}</div><div className="stat-label">ingresos</div></div>
+            <div className="stat-card"><div className="stat-value">${totalExpenses.toFixed(2)}</div><div className="stat-label">gastos</div></div>
+          </div>
+          {byCategory.length > 0 && (
+            <div className="notes-list">
+              {byCategory.map((c) => (
+                <div className="thought-item" key={c.cat}><span>{c.cat}</span><span>${c.total.toFixed(2)}</span></div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {finView === "movimientos" && (
+        <>
+          <div className="note-editor" style={{ marginBottom: 16 }}>
+            <p className="focus-caption" style={{ margin: 0 }}>Nuevo ingreso</p>

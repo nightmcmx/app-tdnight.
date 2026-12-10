@@ -1,0 +1,241 @@
+      const objectUrl = URL.createObjectURL(nota.audioBlob);
+      setUrl(objectUrl);
+      return () => URL.revokeObjectURL(objectUrl);
+    }
+    setUrl(null);
+  }, [nota.audioBase64, nota.audioBlob, nota.mimeType]);
+
+  return (
+    <div className="thought-item audio-note-item">
+      <div className="audio-note-head">
+        <span>🎙️ {nota.texto || "Nota de voz"}</span>
+        <button onClick={() => onDelete(nota.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+      </div>
+      {url && !playbackError && (
+        <audio controls src={url} className="audio-player" onError={() => setPlaybackError(true)} />
+      )}
+      {(playbackError || !url) && (
+        <p className="audio-error"><AlertTriangle size={13} /> Este audio no se pudo cargar. Puede ser una nota vieja grabada antes de la actualización — bórrala y grábala de nuevo.</p>
+      )}
+    </div>
+  );
+}
+
+// ===================================================================
+// Utilidades de fecha compartidas
+// ===================================================================
+const GREETINGS = [
+  { title: "Hola 👋", sub: "Solo te vamos a pedir una cosa a la vez." },
+  { title: "Qué bueno verte", sub: "Un paso a la vez, sin prisa." },
+  { title: "Hola de nuevo", sub: "Aquí seguimos, sin presión." },
+  { title: "Bienvenido de vuelta", sub: "Vamos con calma hoy." },
+  { title: "Hola 🌿", sub: "Lo que puedas hoy ya es suficiente." },
+  { title: "Qué tal", sub: "Empecemos con algo pequeño." },
+  { title: "Hola otra vez", sub: "Cada momento cuenta, a tu ritmo." },
+  { title: "Aquí estás", sub: "Eso ya es un buen comienzo." },
+  { title: "Hola ✨", sub: "No hay prisa, solo el siguiente paso." },
+  { title: "Buen momento para entrar", sub: "Vamos viendo qué sigue." },
+];
+
+function localISO(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function todayISO() {
+  return localISO(new Date());
+}
+
+function useTodayISO() {
+  const [today, setToday] = useState(() => todayISO());
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = todayISO();
+      setToday((prev) => (prev !== now ? now : prev));
+    }, 60000);
+    return () => clearInterval(interval);
+  }, []);
+  return today;
+}
+
+function timeAgo(ts) {
+  if (!ts) return "";
+  const diffMs = Date.now() - ts;
+  const min = Math.floor(diffMs / 60000);
+  if (min < 1) return "Editado ahora mismo";
+  if (min < 60) return `Editado hace ${min} min`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `Editado hace ${hr} h`;
+  const d = Math.floor(hr / 24);
+  if (d < 7) return `Editado hace ${d} día${d === 1 ? "" : "s"}`;
+  const dateObj = new Date(ts);
+  return `Editado el ${String(dateObj.getDate()).padStart(2, "0")}/${String(dateObj.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function daysBetween(a, b) {
+  const d1 = new Date(a + "T00:00:00");
+  const d2 = new Date(b + "T00:00:00");
+  return Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+}
+
+function deadlineInfo(dateStr) {
+  if (!dateStr) return null;
+  const diff = daysBetween(todayISO(), dateStr);
+  if (diff < 0) return { text: `Venció hace ${Math.abs(diff)} día${Math.abs(diff) === 1 ? "" : "s"}`, urgent: true };
+  if (diff === 0) return { text: "Vence hoy", urgent: true };
+  if (diff <= 3) return { text: `Vence en ${diff} día${diff === 1 ? "" : "s"}`, urgent: true };
+  return { text: `Vence en ${diff} días`, urgent: false };
+}
+
+function progressInfo(dateStr) {
+  if (!dateStr) return "Aún no marcas avance";
+  const diff = daysBetween(dateStr, todayISO());
+  if (diff <= 0) return "Avanzaste hoy";
+  if (diff === 1) return "Avanzaste ayer";
+  return `Sin avance hace ${diff} días`;
+}
+
+// ===================================================================
+// SALUD
+// ===================================================================
+function MedicamentosPanel() {
+  const [meds, setMeds] = useState(() => loadLocal("unpaso_medications", []));
+  useEffect(() => { saveLocal("unpaso_medications", meds); }, [meds]);
+  useEffect(() => { scheduleAllNotifications(); }, [meds]);
+  const [medLog, setMedLog] = useState(() => loadLocal("unpaso_med_log", {}));
+  useEffect(() => { saveLocal("unpaso_med_log", medLog); }, [medLog]);
+
+  const [name, setName] = useState("");
+  const [time, setTime] = useState("08:00");
+
+  const addMed = () => {
+    if (!name.trim()) return;
+    setMeds((m) => [...m, { id: Date.now(), name: name.trim(), time }]);
+    setName("");
+  };
+  const removeMed = (id) => setMeds((m) => m.filter((x) => x.id !== id));
+
+  const today = useTodayISO();
+  const isTaken = (id) => !!(medLog[today] && medLog[today][id]);
+  const toggleTaken = (id) => {
+    setMedLog((log) => {
+      const day = { ...(log[today] || {}) };
+      day[id] = !day[id];
+      return { ...log, [today]: day };
+    });
+  };
+
+  const sorted = [...meds].sort((a, b) => a.time.localeCompare(b.time));
+
+  return (
+    <>
+      <div className="note-editor" style={{ marginBottom: 16 }}>
+        <input className="note-title-input" placeholder="Nombre del medicamento" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="note-title-input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        <button className="editor-btn primary" onClick={addMed}><Plus size={15} /> Agregar</button>
+      </div>
+
+      <div className="notes-list">
+        {sorted.length === 0 && <p className="empty-state">Agrega los medicamentos que tomas y a qué hora. Como cambian seguido con tu psiquiatra, puedes editar esta lista cuando quieras.</p>}
+        {sorted.map((m) => (
+          <div className="task-card" key={m.id}>
+            <div className="task-card-head">
+              <button className={`task-check ${isTaken(m.id) ? "checked" : ""}`} onClick={() => toggleTaken(m.id)} aria-label="Marcar tomado">
+                {isTaken(m.id) ? <Check size={14} /> : null}
+              </button>
+              <span className="task-card-title">{m.name}</span>
+              <button className="task-delete-btn" onClick={() => removeMed(m.id)} aria-label="Eliminar"><Trash2 size={14} /></button>
+            </div>
+            <span className="task-chip">{m.time}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const DEFAULT_MEAL_TIMES = { desayuno: "08:00", comida: "14:00", cena: "20:30" };
+const MEAL_LABELS = { desayuno: "Desayuno", comida: "Comida", cena: "Cena" };
+
+function ComidasPanel() {
+  const [mealTimes, setMealTimes] = useState(() => loadLocal("unpaso_meal_times", DEFAULT_MEAL_TIMES));
+  useEffect(() => { saveLocal("unpaso_meal_times", mealTimes); }, [mealTimes]);
+  useEffect(() => { scheduleAllNotifications(); }, [mealTimes]);
+  const [mealLog, setMealLog] = useState(() => loadLocal("unpaso_meal_log", {}));
+  useEffect(() => { saveLocal("unpaso_meal_log", mealLog); }, [mealLog]);
+
+  const today = useTodayISO();
+  const isEaten = (meal) => !!(mealLog[today] && mealLog[today][meal]);
+  const toggleEaten = (meal) => {
+    setMealLog((log) => {
+      const day = { ...(log[today] || {}) };
+      day[meal] = !day[meal];
+      return { ...log, [today]: day };
+    });
+  };
+
+  return (
+    <div className="notes-list">
+      {Object.keys(MEAL_LABELS).map((meal) => (
+        <div className="task-card" key={meal}>
+          <div className="task-card-head">
+            <button className={`task-check ${isEaten(meal) ? "checked" : ""}`} onClick={() => toggleEaten(meal)} aria-label="Marcar comido">
+              {isEaten(meal) ? <Check size={14} /> : null}
+            </button>
+            <span className="task-card-title">{MEAL_LABELS[meal]}</span>
+          </div>
+          <div className="meal-time-row">
+            <span className="task-chip">Hora habitual</span>
+            <input
+              className="note-label-input"
+              type="time"
+              value={mealTimes[meal]}
+              onChange={(e) => setMealTimes((t) => ({ ...t, [meal]: e.target.value }))}
+              style={{ width: 110 }}
+            />
+          </div>
+        </div>
+      ))}
+      <p className="focus-caption">Si pasa 1 hora de la hora habitual y no marcaste la comida, te llega un recordatorio.</p>
+    </div>
+  );
+}
+
+const EXERCISE_ROUTINES = {
+  cardio: { label: "Cardio rápido", items: [
+    "Jumping jacks — 30 segundos", "Rodillas al pecho — 30 segundos", "Sentadillas — 12 repeticiones",
+    "Descanso — 20 segundos", "Burpees suaves — 8 repeticiones", "Marcha en el lugar — 30 segundos",
+  ] },
+  fuerza: { label: "Fuerza básica", items: [
+    "Flexiones (rodillas si hace falta) — 10 repeticiones", "Plancha — 20 segundos", "Zancadas — 10 por pierna",
+    "Descanso — 20 segundos", "Puente de glúteo — 12 repeticiones",
+  ] },
+  estiramiento: { label: "Estiramiento", items: [
+    "Cuello, lado a lado — 30 segundos", "Brazos cruzados al pecho — 20 segundos c/u", "Toca tus pies (sin forzar) — 20 segundos",
+    "Estiramiento de cuádriceps — 20 segundos c/u", "Respiración profunda — 30 segundos",
+  ] },
+  energia: { label: "Activación rápida", items: [
+    "Saltos suaves — 20 segundos", "Rotación de hombros — 15 segundos", "Sentadillas rápidas — 10 repeticiones",
+    "Estiramiento de espalda — 20 segundos",
+  ] },
+};
+
+function EjercicioPanel() {
+  const [goal, setGoal] = useState(() => loadLocal("unpaso_exercise_goal", "cardio"));
+  useEffect(() => { saveLocal("unpaso_exercise_goal", goal); }, [goal]);
+  const [log, setLog] = useState(() => loadLocal("unpaso_exercise_log", []));
+  useEffect(() => { saveLocal("unpaso_exercise_log", log); }, [log]);
+
+  const today = todayISO();
+  const doneToday = log.includes(today);
+  const markDoneToday = () => { if (!doneToday) setLog((l) => [today, ...l].slice(0, 60)); };
+
+  const routine = EXERCISE_ROUTINES[goal];
+  let streak = 0;
+  {
+    let d = new Date();
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const iso = localISO(d);

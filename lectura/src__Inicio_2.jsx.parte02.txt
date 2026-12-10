@@ -1,0 +1,16 @@
+        .ini-more { background: none; border: none; color: var(--accent-strong); font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 2px; cursor: pointer; padding: 0 2px 8px 8px; margin-top: -8px; min-height: 28px; }
+        .ini-hoy { padding: 0; }
+        .ini-allclear { margin: 0; padding: 16px; font-size: 14px; color: var(--ink-soft); text-align: center; }
+        .ini-hoy-row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 3px 14px; width: 100%; background: none; border: none; color: var(--ink); text-align: left; position: relative; }
+        .ini-hoy-row + .ini-hoy-row::before, .ini-hoy-row + .ini-hoy-more::before, .ini-hoy-more + .ini-hoy-row::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 0.5px; background: var(--hairline); }
+        .ini-circle { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--ink-soft); background: none; color: var(--cream); font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0; transition: background 0.15s ease, border-color 0.15s ease; }
+        .ini-circle.on { background: var(--sage); border-color: var(--sage); }
+        .ini-hoy-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; background: none; border: none; color: var(--ink); text-align: left; cursor: pointer; padding: 4px 0; }
+        .ini-hoy-text b { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ini-hoy-text small { font-size: 12px; color: var(--ink-soft); }
+        .ini-hoy-row.done .ini-hoy-text b { text-decoration: line-through; opacity: 0.5; }
+        .ini-hoy-more { position: relative; width: 100%; display: flex; align-items: center; justify-content: space-between; min-height: 38px; padding: 0 14px; background: none; border: none; color: var(--accent-strong); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+        .ini-hoy-row.urgent { color: var(--coral); cursor: pointer; }
+        .ini-hoy-row.urgent svg:first-child { color: var(--coral); flex-shrink: 0; }
+        .ini-urgent-text { flex: 1; font-size: 14px; font-weight: 500; min-width: 0; }
+`;

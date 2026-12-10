@@ -1,0 +1,213 @@
+    saveLocal("unpaso_notes_simple", sanitizeForStorage(merged));
+    if (lastSaveError === null) saveLocal("unpaso_thoughts_into_notes", true);
+    setNotes((ns) => {
+      const have = new Set(ns.map((n) => n.id));
+      const extra = added.filter((n) => !have.has(n.id));
+      return extra.length ? [...ns, ...extra] : ns;
+    });
+  }, []);
+  const [noteEditorOpen, setNoteEditorOpen] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState(null);
+  const [noteDraftTitle, setNoteDraftTitle] = useState("");
+  const [noteDraftBody, setNoteDraftBody] = useState("");
+  const [noteDraftColor, setNoteDraftColor] = useState("none");
+  const [noteDraftLabel, setNoteDraftLabel] = useState("");
+  const [noteDraftType, setNoteDraftType] = useState("texto"); // "texto" | "checklist"
+  const [noteDraftItems, setNoteDraftItems] = useState([]);
+  const [noteDraftPinned, setNoteDraftPinned] = useState(false);
+  const [noteDraftEscala, setNoteDraftEscala] = useState("");
+  const [noteDraftTempo, setNoteDraftTempo] = useState("");
+  const [noteDraftBeatRef, setNoteDraftBeatRef] = useState("");
+  const [noteReadMode, setNoteReadMode] = useState(false);
+  const [noteMoreOpen, setNoteMoreOpen] = useState(false);
+  const [noteFilter, setNoteFilter] = useState("todas");
+  const [noteSearch, setNoteSearch] = useState("");
+  const [noteViewMode, setNoteViewMode] = useState("grid"); // "grid" | "lista"
+  const [noteListening, setNoteListening] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const pendingDeleteTimeoutRef = useRef(null);
+  const noteDictationBaseRef = useRef("");
+
+  const openNewNote = () => {
+    setEditingNoteId(null);
+    setNoteDraftTitle("");
+    setNoteDraftBody("");
+    setNoteDraftColor("none");
+    setNoteDraftLabel("");
+    setNoteDraftType("texto");
+    setNoteDraftItems([]);
+    setNoteDraftPinned(false);
+    setNoteDraftEscala("");
+    setNoteDraftTempo("");
+    setNoteDraftBeatRef("");
+    setNoteReadMode(false);
+    setNoteMoreOpen(false);
+    setNoteEditorOpen(true);
+  };
+
+  const openEditNote = (note) => {
+    setEditingNoteId(note.id);
+    setNoteDraftTitle(note.title || "");
+    setNoteDraftBody(note.body || "");
+    setNoteDraftColor(note.color || "none");
+    setNoteDraftLabel(note.label || "");
+    setNoteDraftType(note.type || "texto");
+    setNoteDraftItems(note.items || []);
+    setNoteDraftPinned(!!note.pinned);
+    setNoteDraftEscala(note.escala || "");
+    setNoteDraftTempo(note.tempo || "");
+    setNoteDraftBeatRef(note.beatRef || "");
+    setNoteReadMode(false);
+    setNoteMoreOpen(false);
+    setNoteEditorOpen(true);
+  };
+
+  const closeNoteEditor = () => {
+    if (noteListening) {
+      setNoteListening(false);
+      SpeechRecognition.stop().catch(() => {});
+    }
+    setNoteReadMode(false);
+    setNoteMoreOpen(false);
+    setNoteEditorOpen(false);
+    setEditingNoteId(null);
+  };
+
+  const saveNote = (extra = {}) => {
+    // Red de seguridad: si algún botón llegara a pasar el evento de clic
+    // (u otro objeto que no sea de datos simples) como "extra", aquí se
+    // descarta en vez de dejarlo colarse dentro de la nota. Un evento de
+    // React trae referencias circulares al DOM, y JSON.stringify truena
+    // con eso — eso es justo lo que rompía el guardado de TODAS las notas
+    // en silencio, sin ningún error visible.
+    const safeExtra = (extra && typeof extra === "object" && !("nativeEvent" in extra) && !("target" in extra) && !("currentTarget" in extra)) ? extra : {};
+    const cleanItems = noteDraftItems.map((it) => ({ ...it, text: it.text.trim() })).filter((it) => it.text);
+    const isEmpty = !noteDraftTitle.trim() && (noteDraftType === "checklist" ? cleanItems.length === 0 : !noteDraftBody.trim());
+    if (isEmpty) { closeNoteEditor(); return; }
+    verifyRef.current.notes = true;
+    // Los campos de canción solo se guardan si la etiqueta es "Canciones" —
+    // así, si cambias de categoría, no se quedan datos musicales huérfanos.
+    const musicFields = noteDraftLabel.trim() === "Canciones"
+      ? { escala: noteDraftEscala.trim(), tempo: noteDraftTempo.trim(), beatRef: noteDraftBeatRef.trim() }
+      : { escala: "", tempo: "", beatRef: "" };
+    if (editingNoteId) {
+      setNotes((ns) => ns.map((n) => (n.id === editingNoteId
+        ? {
+          ...n, title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor, label: noteDraftLabel.trim(),
+          type: noteDraftType, items: cleanItems, pinned: noteDraftPinned, updatedAt: Date.now(), ...musicFields, ...safeExtra,
+        }
+        : n)));
+    } else {
+      setNotes((ns) => [{
+        id: Date.now(), title: noteDraftTitle, body: noteDraftBody, color: noteDraftColor,
+        label: noteDraftLabel.trim(), pinned: noteDraftPinned, archived: false, type: noteDraftType, items: cleanItems,
+        createdAt: Date.now(), updatedAt: Date.now(), ...musicFields, ...safeExtra,
+      }, ...ns]);
+    }
+    closeNoteEditor();
+  };
+
+  // Borrar manda la nota a la papelera de inmediato (desaparece de las vistas
+  // normales), y por 5 segundos se puede deshacer con el snackbar. Pasados
+  // esos 5 segundos ya no se pierde nada más — se queda en la papelera 30
+  // días por si la necesitas después, y ahí sí se puede restaurar o borrar
+  // para siempre cuando quieras.
+  const deleteNote = (id) => {
+    if (editingNoteId === id) closeNoteEditor();
+    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: Date.now() } : n)));
+    setPendingDeleteId(id);
+    clearTimeout(pendingDeleteTimeoutRef.current);
+    pendingDeleteTimeoutRef.current = setTimeout(() => setPendingDeleteId(null), 5000);
+  };
+
+  const undoDeleteNote = () => {
+    clearTimeout(pendingDeleteTimeoutRef.current);
+    if (pendingDeleteId) {
+      setNotes((ns) => ns.map((n) => (n.id === pendingDeleteId ? { ...n, trashedAt: null } : n)));
+    }
+    setPendingDeleteId(null);
+  };
+
+  // Lo capturado (ideas de texto) son notas con la categoría "Capturado".
+  const capturedNotes = notes
+    .filter((n) => !n.trashedAt && !n.archived && n.label === CAPTURED_LABEL)
+    .sort((a, b) => (b.createdAt || b.id) - (a.createdAt || a.id));
+
+  // Lista de la pestaña Captura: las mismas notas "Capturado" + los audios.
+  const renderCapturedTab = () => (
+    <>
+      {pendingDeleteId && (
+        <div className="snackbar">
+          <span>Nota eliminada</span>
+          <button onClick={undoDeleteNote}><Undo2 size={14} /> Deshacer</button>
+        </div>
+      )}
+      <div className="thought-list">
+        {capturedNotes.length === 0 && audioNotes.length === 0 && (
+          <p className="empty-state">Aquí van a aparecer las ideas que captures.<br />Ninguna se pierde, ninguna se organiza sola — solo se guarda.<br />También las encuentras en Notas, categoría “Capturado”.</p>
+        )}
+        {capturedNotes.map((n) => (
+          <div className="thought-item" key={n.id}>
+            <span style={{ flex: 1, cursor: "pointer" }} onClick={() => { setTab("notas"); openEditNote(n); }}>
+              {n.title && <strong>{n.title}<br /></strong>}
+              {n.type === "checklist" ? (n.items || []).map((it) => it.text).join(" · ") : n.body}
+            </span>
+            <button onClick={() => deleteNote(n.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+          </div>
+        ))}
+        {audioNotes.map((n) => (
+          <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
+        ))}
+      </div>
+    </>
+  );
+
+  const restoreNote = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null } : n)));
+
+  const permanentlyDeleteNote = (id) => {
+    if (!window.confirm("¿Eliminar esta nota para siempre? No se puede deshacer.")) return;
+    setNotes((ns) => ns.filter((n) => n.id !== id));
+  };
+
+  const toggleArchive = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, archived: !n.archived } : n)));
+  const togglePin = (id) => setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)));
+
+  // Marcar/desmarcar un ítem de checklist directo desde la tarjeta, sin abrir el editor.
+  const toggleNoteItemDone = (noteId, itemId) => {
+    setNotes((ns) => ns.map((n) => (n.id === noteId
+      ? { ...n, items: (n.items || []).map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
+      : n)));
+  };
+
+  // Plantillas de lista (Plantillas.js): rellenan título, elementos y categoría de una nota nueva.
+  const applyTemplate = (t) => {
+    const base = Date.now();
+    setNoteDraftTitle(t.title);
+    setNoteDraftType("checklist");
+    setNoteDraftItems(t.items.map((text, i) => ({ id: base + i + Math.random(), text, done: false })));
+    if (t.label) setNoteDraftLabel(t.label);
+  };
+  const addDraftItem = () => setNoteDraftItems((its) => [...its, { id: Date.now() + Math.random(), text: "", done: false }]);
+  const updateDraftItem = (id, text) => setNoteDraftItems((its) => its.map((it) => (it.id === id ? { ...it, text } : it)));
+  const toggleDraftItemDone = (id) => setNoteDraftItems((its) => its.map((it) => (it.id === id ? { ...it, done: !it.done } : it)));
+  const removeDraftItem = (id) => setNoteDraftItems((its) => its.filter((it) => it.id !== id));
+
+  const toggleNoteDictation = async () => {
+    if (!micSupported) return;
+    if (noteListening) {
+      setNoteListening(false);
+      try { await SpeechRecognition.stop(); } catch (e) {}
+      return;
+    }
+    try {
+      noteDictationBaseRef.current = noteDraftBody ? noteDraftBody + " " : "";
+      await SpeechRecognition.requestPermissions();
+      await SpeechRecognition.removeAllListeners();
+      await SpeechRecognition.addListener("partialResults", (data) => {
+        const match = data?.matches?.[0];
+        if (match) setNoteDraftBody(noteDictationBaseRef.current + match);
+      });
+      setNoteListening(true);
+      await SpeechRecognition.start({ language: "es-MX", partialResults: true, popup: false });
+    } catch (e) {
+      setNoteListening(false);

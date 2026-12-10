@@ -1,0 +1,204 @@
+// ===================================================================
+// TDNight — RESPALDO EN LA NUBE (a un repositorio PRIVADO de tu GitHub)
+// - Copia notas, ideas, salud, finanzas, calma, etc. (NO los audios) en un archivo JSON.
+// - Cada respaldo queda como una versión (commit) en GitHub: historial gratis.
+// - Automático: al abrir la app y al salir de ella (máx. 1 vez cada 15 min y solo si hubo cambios).
+// - Manual de emergencia: copiar el respaldo / restaurar pegándolo (sin cuentas).
+// Autocontenido: usa ./helpers y exporta su propio CSS. El token vive solo en el teléfono
+// (clave tdnight_backup_cfg) y NUNCA se incluye dentro del respaldo.
+// ===================================================================
+import { useState, useEffect } from "react";
+import { ArrowLeft, Cloud, Copy } from "lucide-react";
+import { loadLocal, saveLocal } from "./helpers";
+import { notesSyncInfo } from "./notesSync";
+import { audioSyncInfo } from "./audioSync";
+import { K, fusionarChats } from "./asistente/datos";
+
+const CFG_KEY = "tdnight_backup_cfg";
+const FILE_PATH = "tdnight-respaldo.json";
+// Se respalda todo lo que empiece con estos prefijos. Eso incluye el historial de conversaciones del Asistente (K.historial = "tdnight_asist_historial").
+// Las claves de las IA NUNCA se respaldan: viven en el Keychain (o, solo en navegador, en "td_llave_web_*", que ni siquiera entra por prefijo).
+const INCLUDE = ["unpaso_", "tdnight_"];
+const EXCLUDE = ["tdnight_backup_", "tdnight_pre_restore", "tdnight_notes_sync", "tdnight_audio_sync", "tdnight_llave_"];
+const MIN_AUTO_MS = 15 * 60 * 1000;
+const ERR_TOAST_MS = 6 * 60 * 60 * 1000;
+
+const getCfg = () => loadLocal(CFG_KEY, null);
+const patchCfg = (patch) => {
+  const cfg = { ...(getCfg() || {}), ...patch };
+  saveLocal(CFG_KEY, cfg);
+  return cfg;
+};
+
+export function collectBackup() {
+  const data = {};
+  const ls = window.localStorage;
+  for (let i = 0; i < ls.length; i++) {
+    const k = ls.key(i);
+    if (!k || !INCLUDE.some((p) => k.startsWith(p)) || EXCLUDE.some((p) => k.startsWith(p))) continue;
+    data[k] = ls.getItem(k);
+  }
+  return { app: "tdnight", version: 1, savedAt: Date.now(), data };
+}
+
+function hashOf(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return String(h);
+}
+const dataHash = (backup) => hashOf(JSON.stringify(backup.data));
+
+const toB64 = (str) => btoa(unescape(encodeURIComponent(str)));
+const ghUrl = (cfg) => `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${FILE_PATH}`;
+const ghHeaders = (cfg, accept) => ({ Authorization: `Bearer ${cfg.token}`, Accept: accept || "application/vnd.github+json" });
+
+function explain(status) {
+  if (status === 401) return "El token no es válido o ya venció. Crea uno nuevo en GitHub.";
+  if (status === 403 || status === 404) return "No encuentro el repositorio o el token no tiene permiso (Contents: lectura y escritura).";
+  if (status === 409 || status === 422) return "Conflicto al guardar. Intenta de nuevo en un momento.";
+  return `GitHub respondió con un error (${status}).`;
+}
+
+async function ghUpload(cfg, backup) {
+  let sha;
+  const meta = await fetch(ghUrl(cfg), { headers: ghHeaders(cfg) });
+  if (meta.ok) sha = (await meta.json()).sha;
+  else if (meta.status !== 404) throw new Error(explain(meta.status));
+  const body = { message: `Respaldo TDNight ${new Date(backup.savedAt).toISOString()}`, content: toB64(JSON.stringify(backup)) };
+  if (sha) body.sha = sha;
+  const res = await fetch(ghUrl(cfg), { method: "PUT", headers: { ...ghHeaders(cfg), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(explain(res.status));
+}
+
+async function ghDownload(cfg) {
+  const res = await fetch(ghUrl(cfg), { headers: ghHeaders(cfg, "application/vnd.github.raw+json") });
+  if (res.status === 404) throw new Error("Todavía no hay ningún respaldo en la nube.");
+  if (!res.ok) throw new Error(explain(res.status));
+  return JSON.parse(await res.text());
+}
+
+const netMsg = (e) => (e instanceof TypeError ? "Sin internet o no se pudo conectar." : e.message);
+
+// Respaldo (manual o automático). Devuelve { ok, error?, skipped? }.
+let running = false;
+export async function runBackup({ force } = {}) {
+  const cfg = getCfg();
+  if (!cfg || !cfg.token || !cfg.owner || !cfg.repo) return { ok: false, error: "Falta conectar tu GitHub." };
+  if (running) return { ok: false, skipped: true };
+  const backup = collectBackup();
+  const h = dataHash(backup);
+  if (!force && h === cfg.lastHash) return { ok: true, skipped: true };
+  running = true;
+  try {
+    await ghUpload(cfg, backup);
+    patchCfg({ lastAt: Date.now(), lastHash: h, lastError: null, lastTryAt: Date.now() });
+    return { ok: true };
+  } catch (e) {
+    const msg = netMsg(e);
+    patchCfg({ lastError: msg, lastTryAt: Date.now() });
+    return { ok: false, error: msg };
+  } finally {
+    running = false;
+  }
+}
+
+// La llama App.jsx al abrir/salir de la app. Solo devuelve error si conviene avisar (máx. cada 6 h).
+export async function autoBackupIfDue() {
+  const cfg = getCfg();
+  if (!cfg || !cfg.token || cfg.auto === false) return null;
+  if (Date.now() - (cfg.lastTryAt || 0) < MIN_AUTO_MS) return null;
+  patchCfg({ lastTryAt: Date.now() });
+  const r = await runBackup();
+  if (r.ok || r.skipped) return r;
+  const c = getCfg() || {};
+  if (Date.now() - (c.errToastAt || 0) < ERR_TOAST_MS) return null;
+  patchCfg({ errToastAt: Date.now() });
+  return r;
+}
+
+// El historial del Asistente se MEZCLA por conversación (gana la más reciente): restaurar no borra los chats que ya tienes en este teléfono.
+function fusionaHistorial(localTxt, remotoTxt) {
+  try { return JSON.stringify(fusionarChats(JSON.parse(localTxt || "null"), JSON.parse(remotoTxt))); } catch (e) { return remotoTxt; }
+}
+
+// Aplica un respaldo: guarda antes una copia de seguridad local y recarga la app.
+function applyBackup(backup) {
+  if (!backup || backup.app !== "tdnight" || !backup.data || typeof backup.data !== "object") throw new Error("Ese archivo no parece un respaldo de TDNight.");
+  const ls = window.localStorage;
+  const before = collectBackup();
+  try { ls.setItem("tdnight_pre_restore", JSON.stringify(before)); } catch (e) { /* si no cabe, seguimos */ }
+  Object.entries(backup.data).forEach(([k, v]) => {
+    if (INCLUDE.some((p) => k.startsWith(p)) && !EXCLUDE.some((p) => k.startsWith(p)) && typeof v === "string") ls.setItem(k, k === K.historial ? fusionaHistorial(ls.getItem(k), v) : v);
+  });
+  // Olvida el estado de la última sincronización de notas: así, las notas más nuevas que el respaldo
+  // NO se toman como "borradas por ti" (se recuperan de la nube en vez de borrarse allá).
+  try { ls.removeItem("tdnight_notes_sync"); ls.removeItem("tdnight_audio_sync"); } catch (e) { /* nada */ }
+  setTimeout(() => window.location.reload(), 600);
+}
+
+const ago = (ts) => {
+  if (!ts) return "nunca";
+  const min = Math.floor((Date.now() - ts) / 60000);
+  if (min < 1) return "hace un momento";
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.floor(h / 24);
+  return `hace ${d} día${d === 1 ? "" : "s"}`;
+};
+
+export function RespaldoTab({ onBack, onSyncNotes, onSyncAudios, audioCount = 0 }) {
+  const [cfg, setCfg] = useState(() => getCfg());
+  const [owner, setOwner] = useState(cfg?.owner || "nightmcmx");
+  const [repo, setRepo] = useState(cfg?.repo || "tdnight-datos");
+  const [notesMsg, setNotesMsg] = useState("");
+  const [audioMsg, setAudioMsg] = useState("");
+  const [token, setToken] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [confirmRestore, setConfirmRestore] = useState(null); // respaldo descargado esperando confirmación
+  const [, setTick] = useState(0);
+  useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 30000); return () => clearInterval(id); }, []);
+
+  const connected = !!(cfg && cfg.token);
+  const refresh = () => setCfg(getCfg());
+
+  const connect = async () => {
+    if (!owner.trim() || !repo.trim() || !token.trim()) { setMsg("Llena usuario, repositorio y token."); return; }
+    setBusy(true); setMsg("Conectando y haciendo el primer respaldo…");
+    const prev = getCfg();
+    patchCfg({ owner: owner.trim(), repo: repo.trim(), token: token.trim(), auto: true, lastHash: null });
+    const r = await runBackup({ force: true });
+    if (r.ok) { setMsg("✅ Listo. Tu primer respaldo ya está en la nube."); setToken(""); }
+    else { saveLocal(CFG_KEY, prev); setMsg(`❌ ${r.error}`); } // si falla, no se guarda la conexión y el formulario sigue ahí
+    refresh(); setBusy(false);
+  };
+
+  const backupNow = async () => {
+    setBusy(true); setMsg("Respaldando…");
+    const r = await runBackup({ force: true });
+    refresh(); setBusy(false);
+    setMsg(r.ok ? "✅ Respaldo guardado en la nube." : `❌ ${r.error}`);
+  };
+
+  const syncNotesNow = async () => {
+    if (!onSyncNotes) return;
+    setBusy(true); setNotesMsg("Sincronizando notas…");
+    const r = await onSyncNotes();
+    setBusy(false);
+    setNotesMsg(!r ? "Falta conectar tu GitHub arriba." : r.error ? `❌ ${r.error}` : `✅ Notas sincronizadas${r.pushed ? " (se subieron cambios)" : r.changedLocal ? " (llegaron cambios de la PC)" : ""}.`);
+  };
+  const ns = notesSyncInfo();
+  const as = audioSyncInfo();
+
+  // Sube/baja audios de pocos en pocos hasta terminar (o hasta que algo falle).
+  const syncAudiosNow = async () => {
+    if (!onSyncAudios) return;
+    setBusy(true); setAudioMsg("Sincronizando audios…");
+    const tot = { uploaded: 0, downloaded: 0, removedLocal: 0, removedRemote: 0 };
+    let r = null;
+    for (let i = 0; i < 40; i++) {
+      r = await onSyncAudios();
+      if (!r || r.error) break;
+      tot.uploaded += r.uploaded; tot.downloaded += r.downloaded; tot.removedLocal += r.removedLocal; tot.removedRemote += r.removedRemote;

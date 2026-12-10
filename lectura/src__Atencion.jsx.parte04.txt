@@ -1,0 +1,49 @@
+export const ATENCION_CSS = `
+        /* Para clases y pláticas */
+        .clase-wrap { display: flex; flex-direction: column; gap: 12px; transition: filter 0.3s ease; }
+        .clase-wrap.dim { filter: brightness(0.55) saturate(0.7); }
+        .cl-dim { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); border-radius: 999px; padding: 6px 12px; font-family: 'Sora', sans-serif; font-size: 11.5px; cursor: pointer; }
+        .cl-dim.on { color: var(--accent-strong); border-color: var(--accent-strong); }
+        .cl-form { align-items: stretch !important; width: 100%; }
+        .cl-hint { font-size: 12px; line-height: 1.55; color: var(--ink-soft); margin: 0; text-align: center; max-width: 300px; align-self: center; }
+        .cl-big { font-family: 'Fraunces', serif; font-size: 24px; color: var(--ink); }
+        .cl-input { width: 100%; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 14px; padding: 10px 12px; font-family: 'Sora', sans-serif; font-size: 14px; resize: none; }
+        .cl-input:focus { outline: none; border-color: var(--accent-strong); }
+        .cl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 14px; padding: 10px 14px; font-family: 'Sora', sans-serif; font-size: 13px; cursor: pointer; }
+        .cl-btn:disabled { opacity: 0.45; }
+        .cl-row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+        .cl-pill { background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); border-radius: 999px; padding: 8px 14px; font-family: 'Sora', sans-serif; font-size: 12.5px; cursor: pointer; }
+        .cl-pill.on { background: var(--sage-dark); border-color: var(--sage-dark); color: #F7F4EC; }
+        .cl-banner { padding: 8px 14px; border-radius: 14px; font-size: 13px; font-weight: 600; }
+        .cl-banner.good { background: rgba(124,58,237,0.25); color: var(--accent-strong); border: 1px solid var(--sage); }
+        .cl-bingo { display: grid; gap: 8px; width: 100%; max-width: 320px; }
+        .cl-bingo-cell { min-height: 74px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-family: 'Sora', sans-serif; font-size: 13px; font-weight: 600; padding: 6px; cursor: pointer; word-break: break-word; transition: transform 0.12s ease, background 0.12s ease; }
+        .cl-bingo-cell.on { background: var(--sage); border-color: var(--accent-strong); color: #F7F4EC; transform: scale(0.96); }
+        .cl-counters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 100%; max-width: 320px; }
+        .cl-counter { border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 14px 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .cl-counter:active { background: var(--sage-dark); }
+        .cl-counter-n { font-family: 'Fraunces', serif; font-size: 34px; font-weight: 600; color: var(--accent-strong); }
+        .cl-counter-l { font-size: 12.5px; color: var(--ink-soft); }
+        .cl-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+        .cl-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 6px 5px 12px; font-size: 12.5px; color: var(--ink); }
+        .cl-chip button { background: none; border: none; color: var(--ink-soft); display: flex; cursor: pointer; padding: 2px; }
+        .cl-prompt { width: 100%; max-width: 320px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; text-align: center; color: var(--ink); }
+        .cl-prompt.due { border-color: var(--accent-strong); box-shadow: 0 0 0 3px rgba(167,139,250,0.25); animation: clPulse 1.6s ease-in-out infinite; }
+        @keyframes clPulse { 0%,100% { box-shadow: 0 0 0 3px rgba(167,139,250,0.15); } 50% { box-shadow: 0 0 0 7px rgba(167,139,250,0.3); } }
+        .cl-log { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink); text-align: left; max-height: 200px; overflow: auto; }
+        .cl-log small { color: var(--accent-strong); margin-right: 4px; }
+        .cl-ancla { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .cl-ancla-btn { background: var(--paper); border: 2px solid var(--line); color: var(--ink); border-radius: 16px; padding: 12px 4px; font-family: 'Sora', sans-serif; font-size: 11.5px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .cl-ancla-btn span { font-size: 22px; }
+        .cl-timeline { display: flex; gap: 3px; width: 100%; max-width: 320px; flex-wrap: wrap; justify-content: center; }
+        .cl-timeline span { width: 14px; height: 22px; border-radius: 5px; }
+        .cl-list { display: flex; flex-direction: column; gap: 8px; }
+        .cl-item { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 13px; color: var(--ink); }
+        .cl-item span { flex: 1; word-break: break-word; }
+        .cl-item.done span { text-decoration: line-through; opacity: 0.5; }
+        .cl-check { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--line); background: none; color: var(--accent-strong); font-weight: 700; cursor: pointer; flex-shrink: 0; }
+        .cl-x { background: none; border: none; color: var(--ink-soft); cursor: pointer; display: flex; }
+        .cl-canvas { width: 300px; max-width: 100%; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); touch-action: none; -webkit-user-select: none; user-select: none; }
+        .cl-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+        .cl-swatch.on { border-color: #fff; }
+`;

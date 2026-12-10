@@ -1,0 +1,269 @@
+    setSequence(first);
+    play(first);
+  };
+
+  useEffect(() => { start(); }, []);
+
+  const handleKey = (d) => {
+    if (status !== "input") return;
+    if (d === sequence[userPos]) {
+      if (userPos + 1 === sequence.length) {
+        setBest((b) => Math.max(b, sequence.length));
+        const next = [...sequence, randInt(0, 9)];
+        setSequence(next);
+        setTimeout(() => play(next), 500);
+      } else {
+        setUserPos((p) => p + 1);
+      }
+    } else {
+      setBest((b) => Math.max(b, sequence.length - 1));
+      setStatus("ended");
+    }
+  };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Secuencia numérica</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Memoriza los dígitos y repítelos.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Nivel <b>{sequence.length}</b></span><span>Mejor <b>{best}</b></span></div>
+          <p className="math-question" style={{ minHeight: 40 }}>{status === "showing" ? current : "?"}</p>
+          <div className="keypad">
+            {Array.from({ length: 10 }).map((_, d) => (
+              <button key={d} className="keypad-btn" disabled={status !== "input"} onClick={() => handleKey(d)}>{d}</button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Llegaste a recordar <b>{best}</b> dígitos seguidos.</p>
+          <button className="play-again-btn" onClick={start}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PathGame() {
+  const d = getDifficulty();
+  const cells = 9 + d * 3;
+  const [sequence, setSequence] = useState([]);
+  const [userPos, setUserPos] = useState(0);
+  const [litIndex, setLitIndex] = useState(-1);
+  const [status, setStatus] = useState("idle");
+  const [best, setBest] = useBest("camino", 0);
+
+  const play = async (seq) => {
+    setStatus("showing");
+    for (let i = 0; i < seq.length; i++) {
+      setLitIndex(seq[i]);
+      await sleep(Math.max(250, 500 - d * 110));
+      setLitIndex(-1);
+      await sleep(Math.max(110, 220 - d * 50));
+    }
+    setStatus("input");
+    setUserPos(0);
+  };
+
+  const start = () => {
+    const first = Array.from({ length: 1 + d }, () => randInt(0, cells - 1));
+    setSequence(first);
+    play(first);
+  };
+
+  useEffect(() => { start(); }, []);
+
+  const handleTap = (idx) => {
+    if (status !== "input") return;
+    if (idx === sequence[userPos]) {
+      if (userPos + 1 === sequence.length) {
+        setBest((b) => Math.max(b, sequence.length));
+        const next = [...sequence, randInt(0, cells - 1)];
+        setSequence(next);
+        setTimeout(() => play(next), 550);
+      } else { setUserPos((p) => p + 1); }
+    } else {
+      setBest((b) => Math.max(b, sequence.length - 1));
+      setStatus("ended");
+    }
+  };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Camino de luz</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Sigue el camino que se enciende.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Nivel <b>{sequence.length}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="path-grid">
+            {Array.from({ length: cells }).map((_, i) => (
+              <button
+                key={i}
+                className={`path-cell ${litIndex === i ? "lit" : ""}`}
+                onClick={() => handleTap(i)}
+                disabled={status !== "input"}
+              />
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Recorriste un camino de <b>{best}</b> pasos.</p>
+          <button className="play-again-btn" onClick={start}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SprintMathGame() {
+  const d = getDifficulty();
+  const [a, setA] = useState(0);
+  const [b, setB] = useState(0);
+  const [op, setOp] = useState("+");
+  const [choices, setChoices] = useState([0, 0]);
+  const [correctIdx, setCorrectIdx] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [best, setBest] = useBest("sprint", 0);
+  const [status, setStatus] = useState("playing");
+  const [timeLeft, setTimeLeft] = useState(100);
+  const intervalRef = useRef(null);
+
+  const newRound = () => {
+    const o = pickRandom(d >= 1 ? ["+", "-", "×"] : ["+", "-"]);
+    const skill = Math.min(Math.floor((best || 0) / 5), 5);
+    const range = Math.min(20 + d * 10 + streak * 3 + skill * 3, 99 + d * 30);
+    let x = randInt(1, range), y = randInt(1, range);
+    if (o === "×") { x = randInt(2, 9 + d * 3); y = randInt(2, 9 + d * 3); }
+    if (o === "-" && y > x) [x, y] = [y, x];
+    const correct = o === "+" ? x + y : o === "-" ? x - y : x * y;
+    let wrong = correct + (Math.random() < 0.5 ? 1 : -1) * randInt(1, 4);
+    if (wrong === correct) wrong += 2;
+    const pos = Math.random() < 0.5 ? 0 : 1;
+    setA(x); setB(y); setOp(o);
+    setChoices(pos === 0 ? [correct, wrong] : [wrong, correct]);
+    setCorrectIdx(pos);
+    setTimeLeft(100);
+  };
+
+  useEffect(() => { newRound(); }, []);
+
+  useEffect(() => {
+    if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    intervalRef.current = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= 2) { clearInterval(intervalRef.current); setStatus("ended"); setBest((bb) => Math.max(bb, streak)); return 0; }
+        return t - (4 + d);
+      });
+    }, 120);
+    return () => clearInterval(intervalRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, a, b]);
+
+  const handleTap = (idx) => {
+    if (status !== "playing") return;
+    if (idx === correctIdx) { setStreak((s) => s + 1); newRound(); }
+    else { clearInterval(intervalRef.current); setBest((bb) => Math.max(bb, streak)); setStatus("ended"); }
+  };
+
+  const restart = () => { setStreak(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Suma exprés</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Responde antes de que se acabe el tiempo.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Racha <b>{streak}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="timer-track"><div className="timer-fill" style={{ width: `${timeLeft}%` }} /></div>
+          <p className="math-question">{a} {op} {b} = ?</p>
+          <div className="math-choices">
+            {choices.map((c, i) => <button key={i} className="choice-btn" onClick={() => handleTap(i)}>{c}</button>)}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Tu racha bajo presión fue de <b>{best}</b>.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ColorMemoryGame() {
+  const d = getDifficulty();
+  const cellCount = 6 + d * 3;
+  const [grid, setGrid] = useState([]);
+  const [phase, setPhase] = useState("showing");
+  const [target, setTarget] = useState(0);
+  const [choices, setChoices] = useState([]);
+  const [correctKey, setCorrectKey] = useState("sage");
+  const [streak, setStreak] = useState(0);
+  const [best, setBest] = useBest("colores", 0);
+  const [status, setStatus] = useState("playing");
+
+  const COLOR_NAMES = { sage: "Salvia", coral: "Coral", amber: "Ámbar", mist: "Bruma" };
+
+  const round = async () => {
+    const g = Array.from({ length: cellCount }).map(() => pickRandom(TILE_COLORS));
+    setGrid(g);
+    setPhase("showing");
+    const skill = Math.min(Math.floor((best || 0) / 4), 4);
+    const viewTime = Math.max(450, 1500 - d * 250 - streak * 80 - skill * 60);
+    await sleep(viewTime);
+    const t = randInt(0, cellCount - 1);
+    const correct = g[t];
+    const others = shuffleArray(TILE_COLORS.filter((k) => k !== correct)).slice(0, d >= 1 ? 3 : 2);
+    setTarget(t);
+    setCorrectKey(correct);
+    setChoices(shuffleArray([correct, ...others]));
+    setPhase("asking");
+  };
+
+  useEffect(() => { round(); }, []);
+
+  const handleAnswer = (key) => {
+    if (phase !== "asking" || status !== "playing") return;
+    if (key === correctKey) { setStreak((s) => s + 1); round(); }
+    else { setBest((b) => Math.max(b, streak)); setStatus("ended"); }
+  };
+
+  const restart = () => { setStreak(0); setStatus("playing"); round(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Memoria de colores</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Recuerda qué color tenía cada casilla.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Racha <b>{streak}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="color-grid">
+            {grid.map((c, i) => (
+              <div
+                key={i}
+                className="color-cell"
+                style={{ background: phase === "showing" ? `var(--${c})` : "var(--line)" }}
+              >
+                {phase === "asking" && i === target ? "?" : ""}
+              </div>
+            ))}
+          </div>
+          {phase === "asking" && (
+            <div className="math-choices">
+              {choices.map((k) => (
+                <button key={k} className="choice-btn" style={{ fontSize: 14 }} onClick={() => handleAnswer(k)}>
+                  {COLOR_NAMES[k]}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Recordaste <b>{best}</b> colores seguidos.</p>

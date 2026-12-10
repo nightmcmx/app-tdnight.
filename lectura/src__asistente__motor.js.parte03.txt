@@ -1,0 +1,86 @@
+      if (s.hoy.items.length) { const l = s.hoy.items.map((i, k) => `${i.done ? "✅" : `${k + 1}.`} ${i.text}`).join("\n"); const quedan = s.hoy.items.filter((i) => !i.done).length; return R(`Tu plan de hoy:\n${l}\n${quedan ? `Te queda${quedan > 1 ? "n" : ""} ${quedan}. Con una basta para arrancar.` : "¡Todo hecho! Lo demás es extra 🎉"}`, [{ label: "👉 ¿Qué hago ahora?", accion: { t: "intent", id: "ahora" } }]); }
+      const p = planDeHoy(s); const l = p.items.map((i, k) => `${k + 1}. ${i.text}${i.motivo && i.area !== "minimo" ? ` (${i.motivo})` : ""}`).join("\n");
+      return R(`${p.bajo ? "Hoy vamos ligeros. " : ""}Plan de hoy, máximo 3:\n${l}`, [{ label: "✅ Usar este plan", accion: { t: "plan", textos: p.items.map((i) => i.text) } }, { label: "✏️ Elegir yo", abrir: "inicio" }]);
+    },
+    async medicamento(f, s = {}) {
+      const meds = D.medicamentos(); const hoy = ahora();
+      if (!meds.length) return R("Aún no tienes medicamentos en Salud. Agrégalos ahí; cualquier cambio de dosis o tratamiento lo define tu psiquiatra.", [{ label: "💊 Abrir Salud", abrir: "salud" }]);
+      const pend = meds.filter((m) => !D.medTomado(m.id, hoy)).sort((a, b) => a.time.localeCompare(b.time));
+      if (/\b(siguiente|proxim[oa]|cuando|a que hora)\b/.test(f.norm) || (f.pregunta && !f.has("tome"))) {
+        const hm = `${String(hoy.getHours()).padStart(2, "0")}:${String(hoy.getMinutes()).padStart(2, "0")}`; const sig = pend.find((m) => m.time >= hm) || pend[0];
+        return sig ? R(`Lo siguiente: ${sig.name} a las ${sig.time}${sig.time < hm ? " (ya pasó su hora, aún sin marcar)" : ""}.`, [{ label: `✔️ Ya tomé ${sig.name}`, accion: { t: "med", id: sig.id } }]) : R("Hoy ya marcaste todos tus medicamentos. 💜");
+      }
+      let objetivo = s.id ? meds.filter((m) => m.id === s.id) : meds.filter((m) => normaliza(m.name).split(" ").some((w) => w.length >= 3 && f.norm.includes(w)));
+      if (!objetivo.length && /\b(todas|todos|todo|las dos|los dos|las tres)\b/.test(f.norm)) objetivo = pend;
+      if (!objetivo.length) { if (pend.length === 1) objetivo = pend; else if (pend.length === 0) return R("Hoy ya tienes todo marcado. Todo en orden.", []); else return preguntar("medicamento", {}, "med", "¿Cuál te tomaste?", [...pend.map((m) => ({ label: `💊 ${m.name} · ${m.time}`, accion: { t: "med", id: m.id } })), { label: "Todas", accion: { t: "medTodas" } }]); }
+      const nuevos = objetivo.filter((m) => !D.medTomado(m.id, hoy)); if (!nuevos.length) return R(F.medYa({ n: objetivo[0].name }));
+      const rs = nuevos.map((m) => D.marcarMed(m.id, true, hoy)); const bad = rs.map((r) => guardadoOk(r, "Medicamento")).find(Boolean); if (bad) return bad;
+      const nom = nuevos.map((m) => m.name).join(" y "); const id = regDeshacer(`medicamento ${nom}`, async () => { let ok = { ok: true }; for (const r of rs) ok = await r.deshacer(); return ok; });
+      return R(F.medOk({ n: nom }), [botonDeshacer(id)], { deshacer: id });
+    },
+    async comida(f) {
+      const n = f.norm; const hoy = ahora();
+      const neg = /\bno (he )?(desayun|com|cen|almorc)/.test(n) || /\b(todavia|aun) no\b/.test(n);
+      const meal = /desayun/.test(n) ? "desayuno" : /\bcen[ea]/.test(n) ? "cena" : /\b(comi|almorc|comida|comer)/.test(n) ? "comida" : null;
+      if (neg) return R(F.comidaNo(), meal ? [{ label: `✔️ Ya marqué ${meal}`, accion: { t: "comida", meal } }] : []);
+      if (!meal) return preguntar("comida", {}, "comida", "¿Cuál comida marco?", [["desayuno", "🍳 Desayuno"], ["comida", "🍝 Comida"], ["cena", "🌙 Cena"]].map(([m, l]) => ({ label: l, accion: { t: "comida", meal: m } })));
+      if (D.comidaHecha(meal, hoy)) return R(`Tu ${meal} ya estaba marcada hoy. 💜`);
+      const r = D.marcarComida(meal, true, hoy); const bad = guardadoOk(r, "Comida"); if (bad) return bad;
+      const id = regDeshacer(meal, r.deshacer); return R(F.comidaOk({ m: cap(meal) }), [botonDeshacer(id)], { deshacer: id });
+    },
+    async pend_musica() {
+      const p = D.leer(D.K.musica, []).filter((x) => x && x.name).sort((a, b) => (a.deadline || "9999") < (b.deadline || "9999") ? -1 : 1);
+      if (!p.length) return R("No tienes proyectos de música guardados. Dime el nombre y la fecha de entrega y lo agrego, ej. “agrega proyecto Beat Neón para el viernes”.", [{ label: "🎵 Abrir Música", abrir: "musica" }]);
+      const hoy = ahora(); const l = p.slice(0, 4).map((x) => `• ${x.name}${x.deadline ? ` — ${etiquetaFecha(x.deadline, hoy)}` : ""}${x.lastProgress ? ` · último avance ${etiquetaFecha(x.lastProgress, hoy)}` : " · sin avance aún"}`).join("\n");
+      return R(`Tus pendientes de música:\n${l}${p.length > 4 ? `\n…y ${p.length - 4} más.` : ""}`, [{ label: "🎵 Abrir Música", abrir: "musica" }, { label: "🚀 Arrancar", abrir: "arranque" }]);
+    },
+    async pend_uni() {
+      const t = D.leer(D.K.uni, []).filter((x) => x && !x.done && x.title).sort((a, b) => (a.dueDate || "9999") < (b.dueDate || "9999") ? -1 : 1);
+      if (!t.length) return R("No tienes pendientes de la escuela. Si tienes uno, dime “tengo que entregar… el viernes” y lo agrego.", [{ label: "🎓 Abrir Universidad", abrir: "universidad" }]);
+      const hoy = ahora(); const l = t.slice(0, 4).map((x) => `• ${x.title}${x.dueDate ? ` — ${etiquetaFecha(x.dueDate, hoy)}` : ""}`).join("\n");
+      return R(`Pendientes de la escuela:\n${l}${t.length > 4 ? `\n…y ${t.length - 4} más.` : ""}`, [{ label: "🎓 Abrir Universidad", abrir: "universidad" }, { label: "🚀 Arrancar", abrir: "arranque" }]);
+    },
+    async pendientes() {
+      const hoy = ahora(); const u = D.leer(D.K.uni, []).filter((x) => x && !x.done && x.title).map((x) => ({ t: x.title, d: x.dueDate, a: "🎓" }));
+      const m = D.leer(D.K.musica, []).filter((x) => x && x.name).map((x) => ({ t: x.name, d: x.deadline, a: "🎵" }));
+      const todo = [...u, ...m].sort((a, b) => (a.d || "9999") < (b.d || "9999") ? -1 : 1);
+      if (!todo.length) return R("No tienes pendientes guardados. ¡Respiro! Si surge algo, dímelo y lo anoto.");
+      return R(`Lo más cercano:\n${todo.slice(0, 3).map((x) => `${x.a} ${x.t}${x.d ? ` — ${etiquetaFecha(x.d, hoy)}` : ""}`).join("\n")}`, [{ label: "🎵 Música", accion: { t: "intent", id: "pend_musica" } }, { label: "🎓 Escuela", accion: { t: "intent", id: "pend_uni" } }]);
+    },
+    async deshacer() { return deshacer(); },
+    async borrar(f, s = {}) {
+      const n = f.norm; let tipo = s.tipo, item = s.item;
+      if (!tipo) tipo = /\bnota/.test(n) ? "nota" : /\bgasto/.test(n) ? "gasto" : /\bingreso/.test(n) ? "ingreso" : /\btarea/.test(n) ? "tarea" : /\bproyecto/.test(n) ? "proyecto" : null;
+      if (!tipo && st.ultimoMov && st.turnos.length - st.ultimoMov.turno <= 3) tipo = st.ultimoMov.nota ? "nota" : st.ultimoMov.key === D.K.ingresos ? "ingreso" : "gasto";
+      if (!tipo) return R("¿Qué quieres borrar?", ["nota", "gasto", "tarea"].map((t) => ({ label: cap(t), say: `borra la última ${t}` })));
+      const palabras = n.replace(/\b(borra|elimina|quita|bota|tira|la|el|ultima|ultimo|mi|esa|ese|nota|gasto|ingreso|tarea|proyecto|de|que|dice|llamada|por favor)\b/g, " ").split(" ").filter((w) => w.length >= 3 && !/^\d+$/.test(w));
+      if (tipo === "nota") { const l = notasVivas(); item = (palabras.length && l.find((x) => palabras.every((w) => normaliza(`${x.title} ${x.body}`).includes(w)))) || (palabras.length ? l.find((x) => palabras.some((w) => normaliza(`${x.title} ${x.body}`).includes(w))) : null) || (palabras.length ? null : l[0]); }
+      if (tipo === "gasto" || tipo === "ingreso") { const key = tipo === "gasto" ? D.K.gastos : D.K.ingresos; const l = D.leer(key, []); item = f.monto ? l.find((x) => x.amount === f.monto) : l[0]; }
+      if (tipo === "tarea") { const l = D.leer(D.K.uni, []); item = palabras.length ? l.find((x) => palabras.some((w) => normaliza(x.title).includes(w))) : l[0]; }
+      if (tipo === "proyecto") { const l = D.leer(D.K.musica, []); item = palabras.length ? l.find((x) => palabras.some((w) => normaliza(x.name).includes(w))) : l[0]; }
+      if (!item) return R(`No encontré ${tipo === "nota" ? "esa nota" : `ese ${tipo}`}.`);
+      const desc = tipo === "nota" ? `la nota “${corta(item.title || item.body, 36)}”` : tipo === "gasto" ? `el gasto de ${dinero(item.amount)} (${item.category})` : tipo === "ingreso" ? `el ingreso de ${dinero(item.amount)}` : tipo === "tarea" ? `la tarea “${corta(item.title, 36)}”` : `el proyecto “${corta(item.name, 36)}”`;
+      st.pend = { intent: "borrar", slots: { tipo, id: item.id }, falta: "confirmar", turnos: 0 };
+      return R(F.confirmaBorrar({ que: desc }), [{ label: "🗑️ Sí, borrar", accion: { t: "borrarOk", tipo, id: item.id, desc } }, { label: "No", accion: { t: "cancelar" } }]);
+    },
+    async ayuda() { return R(F.ayuda(), ["plan", "nota", "gasto", "saldo"].map((i) => ({ label: ETQ[i], accion: { t: "intent", id: i } }))); },
+    async saludo() { return R(F.saludo(), ["plan", "ahora", "nota"].map((i) => ({ label: ETQ[i], accion: { t: "intent", id: i } }))); },
+    async gracias() { return R(F.gracias()); },
+  };
+
+  async function borrarOk(a) {
+    st.pend = null; let r, repon;
+    if (a.tipo === "nota") { aPapelera(a.id); r = { ok: true }; repon = async () => { sacarPapelera(a.id); return { ok: true }; }; }
+    else {
+      const key = { gasto: D.K.gastos, ingreso: D.K.ingresos, tarea: D.K.uni, proyecto: D.K.musica }[a.tipo]; r = D.quitarPorId(key, a.id);
+      if (r.ok) { const it = r.item; repon = async () => D.reponer(key, it); }
+    }
+    const bad = guardadoOk(r, "Cambio"); if (bad) return bad;
+    const id = regDeshacer(a.desc, repon); return R(F.borrado({ que: a.desc }), [botonDeshacer(id)], { deshacer: id });
+  }
+
+  // ---- Rellenar el hueco que se preguntó (contexto de los últimos 3 turnos) ----
+  async function rellenar(f, valorDirecto) {
+    const p = st.pend; const s = { ...p.slots }; const n = f.norm;
+    if (p.falta === "confirmar") return null;
+    if (p.falta === "monto") { const m = valorDirecto || f.monto; if (!m) return false; s.monto = m; }

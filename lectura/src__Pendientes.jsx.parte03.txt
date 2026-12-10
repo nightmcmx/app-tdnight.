@@ -1,0 +1,97 @@
+            {gc.eventos && gc.eventos.length > 8 && <p className="pd-cal-msg">y {gc.eventos.length - 8} más…</p>}
+            {porEnviar > 0 && <button className="pd-gcal" onClick={enviaTodos} disabled={gc.cargando}>Enviar pendientes con fecha ({porEnviar})</button>}
+          </div>
+        )}
+      </div>
+
+      <div className="pd-chips" role="tablist" aria-label="Filtrar por categoría">
+        {[null, ...CATEGORIAS].map((c) => (
+          <button key={c || "todas"} role="tab" aria-selected={filtro === c} className={`pd-chip ${filtro === c ? "on" : ""}`} onClick={() => setFiltro(c)}>{c || "Todas"}<span>{cuenta(c)}</span></button>
+        ))}
+      </div>
+
+      {abiertos.length === 0 && <p className="pd-vacio">{filtro ? `No tienes pendientes en ${filtro}.` : "Aún no tienes pendientes. Toca “Nuevo” para empezar."}</p>}
+      {abiertos.length > 0 && <div className="ios-list pd-list">{abiertos.map(fila)}</div>}
+
+      {hechos.length > 0 && (
+        <>
+          <button className="pd-toggle" onClick={() => setVerHechos((v) => !v)} aria-expanded={verHechos}>{verHechos ? "Ocultar" : "Mostrar"} completados ({hechos.length})</button>
+          {verHechos && <div className="ios-list pd-list">{hechos.map(fila)}</div>}
+        </>
+      )}
+
+      {hoja && (
+        <Hoja
+          key={hoja.id || "nuevo"} inicial={editando} categoriaPorDefecto={filtro} calendario={{ conectado: gc.conectado }}
+          onCerrar={() => setHoja(null)}
+          onGuardar={(d) => { const { enviar, ...datos } = d; const id = editando ? editando.id : null; const nuevoId = id ? (cambia(id, datos), id) : crear(datos); setHoja(null); if (enviar) enviaUno(nuevoId); }}
+          onBorrar={() => { borra(editando.id); setHoja(null); }}
+          onAvance={() => { avance(editando.id); setHoja(null); }}
+        />
+      )}
+    </>
+  );
+}
+
+export const PENDIENTES_CSS = `
+        /* ---------- Pendientes (iOS) ---------- */
+        .pd-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 4px 0 14px 0; flex-shrink: 0; }
+        .pd-new { height: 40px; padding: 0 14px; display: flex; align-items: center; gap: 4px; background: var(--sage); color: var(--cream); border: none; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+        .pd-new:active { opacity: 0.75; }
+        .pd-cal { flex-shrink: 0; margin-bottom: 12px; }
+        .pd-cal-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 4px; }
+        .pd-cal-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none; color: var(--ink); text-align: left; padding: 6px 8px; cursor: pointer; }
+        .pd-cal-ico { width: 30px; height: 30px; border-radius: 9px; background: rgba(124,60,248,0.2); display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
+        .pd-cal-text { display: flex; flex-direction: column; min-width: 0; }
+        .pd-cal-text b { font-size: 15px; font-weight: 500; }
+        .pd-cal-text small { font-size: 12px; color: var(--ink-soft); }
+        .pd-pill:disabled { opacity: 0.5; cursor: default; }
+        .pd-cal-msg { margin: 0; padding: 4px 16px 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
+        .pd-cal-msg code { color: var(--accent-strong); font-size: 12px; }
+        .pd-cal-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+        .pd-seg-mini { align-self: flex-start; width: 180px; }
+        .pd-ev { display: flex; gap: 10px; align-items: baseline; padding: 6px 4px; font-size: 13.5px; border-top: 0.5px solid var(--hairline); }
+        .pd-ev:first-of-type { border-top: none; }
+        .pd-ev-hora { color: var(--accent-strong); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+        .pd-ev-tit { min-width: 0; overflow-wrap: anywhere; }
+        .pd-gcal { width: 100%; margin-top: 8px; min-height: 44px; background: rgba(124,60,248,0.2); color: var(--accent-strong); border: none; border-radius: 12px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+        .pd-gcal:disabled { opacity: 0.5; }
+        .pd-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; margin: 0 -2px; flex-shrink: 0; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        .pd-chips::-webkit-scrollbar { display: none; }
+        .pd-chip { flex-shrink: 0; min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 14px; background: var(--surface); color: var(--ink); border: none; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+        .pd-chip span { font-size: 11.5px; color: var(--ink-soft); }
+        .pd-chip.on { background: var(--sage); color: var(--cream); }
+        .pd-chip.on span { color: var(--cream); opacity: 0.85; }
+        .pd-list { flex-shrink: 0; margin-bottom: 14px; }
+        .pd-row { display: flex; align-items: center; gap: 12px; padding: 4px 14px; position: relative; }
+        .pd-row + .pd-row::before { content: ""; position: absolute; top: 0; left: 54px; right: 0; height: 0.5px; background: var(--hairline); }
+        .pd-check { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--ink-soft); background: none; color: var(--cream); font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer; flex-shrink: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+        .pd-check.on { background: var(--sage); border-color: var(--sage); }
+        .pd-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; background: none; border: none; color: var(--ink); text-align: left; padding: 10px 0; cursor: pointer; }
+        .pd-main b { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+        .pd-row.done .pd-main b { text-decoration: line-through; opacity: 0.5; }
+        .pd-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--ink-soft); }
+        .pd-cat { color: var(--accent-strong); }
+        .pd-fecha.urg { color: var(--coral); font-weight: 600; }
+        .pd-prio.prio-alta { color: var(--coral); }
+        .pd-prio.prio-media { color: var(--accent-strong); }
+        .pd-prio.prio-baja { color: var(--ink-soft); }
+        .pd-vacio { margin: 18px 4px; font-size: 14px; color: var(--ink-soft); text-align: center; line-height: 1.5; }
+        .pd-toggle { align-self: flex-start; background: none; border: none; color: var(--accent-strong); font-size: 13.5px; font-weight: 500; padding: 8px 4px; min-height: 36px; cursor: pointer; margin-bottom: 4px; }
+
+        .pd-sheet .ios-sheet-top { gap: 8px; }
+        .pd-sheet .pd-cancel { color: var(--ink-soft); padding-left: 0; padding-right: 12px; }
+        .pd-input { width: 100%; background: var(--surface); border: none; border-radius: 12px; color: var(--ink); padding: 13px 14px; font-size: 16px; min-height: 44px; }
+        .pd-input:focus { outline: 2px solid var(--sage); outline-offset: 0; }
+        .page.dark .pd-input { color-scheme: dark; }
+        .pd-lab { margin: 16px 4px 8px; }
+        .pd-seg { display: flex; gap: 2px; background: var(--surface); border-radius: 12px; padding: 3px; }
+        .pd-seg button { flex: 1; min-height: 38px; padding: 4px 6px; background: none; border: none; border-radius: 9px; color: var(--ink); font-size: 13px; line-height: 1.15; cursor: pointer; }
+        .pd-seg button.on { background: var(--sage); color: var(--cream); font-weight: 600; }
+        .pd-fecha-row { display: flex; align-items: center; gap: 10px; }
+        .pd-fecha-row .pd-input { flex: 1; min-width: 0; }
+        .pd-link { background: none; border: none; color: var(--accent-strong); font-size: 13px; font-weight: 500; cursor: pointer; padding: 8px 2px; white-space: nowrap; }
+        .pd-avance { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--ink-soft); }
+        .pd-pill { background: rgba(124,60,248,0.2); color: var(--accent-strong); border: none; border-radius: 999px; min-height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .pd-borrar { width: 100%; margin-top: 20px; min-height: 46px; background: rgba(255,107,107,0.14); color: var(--coral); border: none; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; }
+`;

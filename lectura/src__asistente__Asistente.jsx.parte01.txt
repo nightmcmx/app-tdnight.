@@ -1,0 +1,136 @@
+// TDNight · Asistente personal (v1.0): capas 1–2 offline + capa 4 en línea GRATIS (opcional, con tus claves en el Keychain).
+// Props: onBack(), onGo(tab), notas:{lista(), mutar(fn)}, onToast(ok, texto)
+import { useState, useEffect, useRef, useMemo } from "react";
+import { ArrowLeft, Send, Settings, Plus, ChevronDown, Trash2 } from "lucide-react";
+import { crearMotor } from "./motor";
+import { K, leer, escribir, instantanea, cargarChats, upsertChat, activarChat, quitarChat, guardarChats, mensajesGuardables, tieneMensajeTuyo, tituloDeChat, idChatNuevo } from "./datos";
+import { patrones } from "./proactivo";
+import { avisosDeProactividad, programarAviso, cancelarAviso } from "./avisos";
+import { ejecutarEnLinea } from "./online/enrutador";
+import { estadoLlaves } from "./online/llaves";
+import { ORDEN_PROVEEDORES } from "./online/proveedores";
+import { cfgOnline, guardarCfgOnline } from "./online/privacidad";
+import { encolar, quitarDeCola, vaciarResultados, procesarCola } from "./online/cola";
+import { Ajustes, AJUSTES_CSS } from "./online/Ajustes";
+
+const CHIPS = [
+  { label: "📅 Plan de hoy", say: "plan de hoy" }, { label: "👉 ¿Qué hago ahora?", say: "qué hago ahora" }, { label: "📝 Anotar", say: "anota" },
+  { label: "💸 Gasto", say: "gasté" }, { label: "💰 Saldo", say: "cuánto tengo" }, { label: "🙂 Ánimo", say: "ánimo" }, { label: "🚀 Arrancar", say: "no puedo empezar" }, { label: "🌿 Calma", say: "necesito calmarme" },
+  { label: "🔎 Investigar", say: "investiga sobre " }, { label: "✍️ Redactar", say: "redacta un mensaje para " }, { label: "🎛️ Ideas de beat", say: "dame ideas de beat de " },
+];
+const SALUDOS = ["Hola 💜 Escríbeme normal, como hablas: “gasté 80 en pasaje”, “anota que…”, “ya me tomé la pastilla”.", "Aquí estoy 💜 Puedo anotar, registrar gastos, armar tu plan de hoy o ayudarte a arrancar.", "Hola. Dime qué traes y lo resolvemos paso a paso."];
+let mid = 0; const nid = () => `${Date.now()}-${++mid}`;
+const saludo = () => ({ id: nid(), rol: "a", texto: SALUDOS[Math.floor(Math.random() * SALUDOS.length)] });
+const cuando = (ts) => {
+  if (!ts) return ""; const d = new Date(ts), h = new Date(); const dia = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (dia === new Date(h.getFullYear(), h.getMonth(), h.getDate()).getTime()) return `hoy ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (dia === new Date(h.getFullYear(), h.getMonth(), h.getDate() - 1).getTime()) return "ayer";
+  return d.toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+};
+
+// Muestra la respuesta "escribiéndose" (CapacitorHttp no hace streaming: llega completa).
+function Tecleo({ texto, activo, onTick }) {
+  const [n, setN] = useState(activo ? 0 : texto.length);
+  useEffect(() => {
+    if (!activo) return undefined; let i = 0; const paso = Math.max(3, Math.ceil(texto.length / 90));
+    const id = setInterval(() => { i += paso; setN(Math.min(i, texto.length)); if (onTick) onTick(); if (i >= texto.length) clearInterval(id); }, 28);
+    return () => clearInterval(id);
+  }, []);
+  return texto.slice(0, n);
+}
+
+export function AsistenteTab({ onBack, onGo, notas, onToast }) {
+  const refs = useRef({ notas, onGo, onToast }); refs.current = { notas, onGo, onToast };
+  const [conexion, setConexion] = useState(typeof navigator === "undefined" ? true : navigator.onLine !== false);
+  const [cfg, setCfg] = useState(cfgOnline); const [ajustes, setAjustes] = useState(false);
+  // Conversaciones: el historial vive en K.historial; K.chat sigue siendo el espejo de la que está abierta.
+  const inicial = useMemo(() => { const est = cargarChats(); const act = est.items.find((c) => c.id === est.activo); return { est, id: act ? act.id : idChatNuevo(), msgs: act && act.msgs.length ? act.msgs.slice(-30) : [saludo()] }; }, []);
+  const [chats, setChats] = useState(inicial.est); const chatsRef = useRef(inicial.est);
+  const [chatId, setChatId] = useState(inicial.id); const [msgs, setMsgs] = useState(inicial.msgs);
+  const [panel, setPanel] = useState(false); const [aBorrar, setABorrar] = useState(null); const avisoHist = useRef(false);
+  const motor = useMemo(() => crearMotor({
+    ahora: () => new Date(),
+    notas: { lista: () => refs.current.notas.lista(), mutar: (fn) => refs.current.notas.mutar(fn) },
+    abrir: (t) => refs.current.onGo(t),
+    toast: (ok, t) => refs.current.onToast && refs.current.onToast(ok, t),
+    programar: programarAviso, cancelar: cancelarAviso,
+    online: {
+      enLinea: () => navigator.onLine !== false, cfg: cfgOnline,
+      hayClaves: async () => Object.values(await estadoLlaves(ORDEN_PROVEEDORES)).some(Boolean),
+      ejecutar: (p) => ejecutarEnLinea(p), encolar, quitar: quitarDeCola,
+    },
+  }), [chatId]);
+  const [texto, setTexto] = useState(""); const [ocupado, setOcupado] = useState(false);
+  const lista = useRef(null); const timerAuto = useRef(null);
+  const cfgAvisos = leer(K.cfg, { avisos: true });
+  const [avisosOn, setAvisosOn] = useState(cfgAvisos.avisos !== false);
+
+// Guarda el chat abierto (texto y fuentes, 30 mensajes) y lo sube al historial. Los mensajes de crisis NO se guardan.
+  const aplica = (est) => { const r = guardarChats(est); chatsRef.current = r.estado; setChats(r.estado); return r; };
+  useEffect(() => {
+    const guard = mensajesGuardables(msgs);
+    escribir(K.chat, guard); // espejo de la conversación abierta (como antes)
+    const prev = chatsRef.current; const sig = upsertChat(prev, { id: chatId, msgs: guard });
+    if (sig !== prev) { const r = aplica(sig); if (!r.ok && !avisoHist.current) { avisoHist.current = true; if (refs.current.onToast) refs.current.onToast(false, "❌ No pude guardar el historial de chats"); } }
+  }, [msgs, chatId]);
+  // Primera vez con historial: la conversación única de antes (migrada en cargarChats) se escribe de una vez.
+  useEffect(() => { if (leer(K.historial, null) === null && chatsRef.current.items.length) aplica(chatsRef.current); }, []);
+  const baja = () => { const el = lista.current; if (el) el.scrollTop = el.scrollHeight; };
+  useEffect(baja, [msgs, ocupado]);
+  useEffect(() => () => clearTimeout(timerAuto.current), []);
+  useEffect(() => { avisosDeProactividad(); }, []);
+  const hayAlgo = useMemo(() => { try { const p = patrones(instantanea(new Date())); return !!(p.entrega || p.med || p.animoBajo || p.suenoBajo); } catch { return false; } }, []);
+
+  const agrega = (m) => setMsgs((l) => [...l, { id: nid(), ...m }].slice(-60));
+  // Resultados de la cola sin internet que terminaron mientras no mirabas.
+  const traeResultados = () => {
+    const rs = vaciarResultados(); if (!rs.length) return;
+    rs.forEach((r) => {
+      if (r.error) agrega({ rol: "a", texto: `❌ No pude con tu pedido “${String(r.pedido).slice(0, 60)}”: ${r.error}` });
+      else agrega({ rol: "a", texto: `Tu pedido de cuando no había internet ya está listo:\n\n${r.texto}`, fuentes: r.fuentes, meta: { proveedor: r.proveedor, modelo: r.modelo }, botones: [{ label: "📝 Guardar como nota", accion: { t: "guardarNota", texto: r.texto, tipo: r.tipo, pedido: r.pedido, fuentes: r.fuentes || [] } }] });
+    });
+  };
+  useEffect(() => {
+    const sube = () => setConexion(navigator.onLine !== false); const cola = () => traeResultados();
+    window.addEventListener("online", sube); window.addEventListener("offline", sube); window.addEventListener("tdnight-asist-cola", cola);
+    traeResultados(); if (navigator.onLine !== false) procesarCola({ ejecutar: (it) => ejecutarEnLinea({ texto: it.texto, tipo: it.tipo }) });
+    return () => { window.removeEventListener("online", sube); window.removeEventListener("offline", sube); window.removeEventListener("tdnight-asist-cola", cola); };
+  }, []);
+
+  const pinta = (r) => {
+    if (!r || !r.texto) return;
+    agrega({ rol: "a", texto: r.texto, botones: r.botones, efimero: !!r.crisis, fuentes: r.fuentes, meta: r.meta, avisos: r.avisos, tecleo: !!r.enLinea });
+    if (r.abrirAuto) { clearTimeout(timerAuto.current); timerAuto.current = setTimeout(() => onGo(r.abrirAuto), 1800); }
+  };
+  // ----- conversaciones: nueva, cambiar y eliminar (bloqueadas mientras llega una respuesta, para no mezclar chats) -----
+  const cierraPanel = () => { clearTimeout(timerAuto.current); setTexto(""); setABorrar(null); setPanel(false); };
+  function nuevoChat() {
+    if (ocupado) return; cierraPanel();
+    if (!tieneMensajeTuyo(msgs)) return; // ya estás en una conversación nueva
+    aplica(activarChat(chatsRef.current, null)); setChatId(idChatNuevo()); setMsgs([saludo()]);
+  }
+  function abrirChat(id) {
+    if (ocupado) return; cierraPanel(); if (id === chatId) return;
+    const c = chatsRef.current.items.find((x) => x.id === id); if (!c) return;
+    aplica(activarChat(chatsRef.current, id)); setChatId(id); setMsgs(c.msgs.slice(-30));
+  }
+  function borrarChat(id) {
+    if (ocupado) return;
+    if (aBorrar !== id) { setABorrar(id); return; } // primer toque: pide confirmar
+    setABorrar(null); aplica(quitarChat(chatsRef.current, id));
+    if (id === chatId) { setChatId(idChatNuevo()); setMsgs([saludo()]); }
+  }
+  async function enviar(t, mostrar = true) {
+    const limpio = String(t || "").trim(); if (!limpio || ocupado) return;
+    clearTimeout(timerAuto.current); setOcupado(true); setTexto("");
+    if (mostrar) agrega({ rol: "u", texto: limpio });
+    try { const r = await motor.responder(limpio); if (r && r.crisis) setMsgs((l) => l.map((m, i) => (i === l.length - 1 && m.rol === "u" ? { ...m, efimero: true, texto: "…" } : m))); pinta(r); }
+    catch (e) { pinta({ texto: "Algo falló de mi lado, no de tu lado. Inténtalo otra vez." }); console.error("Asistente:", e); }
+    setOcupado(false);
+  }
+  async function pulsar(b) {
+    clearTimeout(timerAuto.current);
+    if (b.tel) { window.location.href = `tel:${b.tel}`; return; }
+    if (b.abrir === "__ajustes") { setAjustes(true); return; }
+    if (b.abrir) { onGo(b.abrir); return; }
+    if (b.say) { enviar(b.say); return; }

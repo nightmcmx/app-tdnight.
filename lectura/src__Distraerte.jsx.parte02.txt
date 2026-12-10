@@ -1,0 +1,173 @@
+  useEffect(() => { if (state.over || state.won) report(state.score); }, [state.over, state.won]); // eslint-disable-line react-hooks/exhaustive-deps
+  useKeys(doMove);
+  const swipe = useSwipe(doMove);
+  const restart = () => setState({ board: fresh48(), score: 0, over: false, won: false, keepGoing: false });
+  return (
+    <div className="game-stage">
+      <div className="game-score-row"><span>Puntos <b>{state.score}</b></span><span>Récord <b>{Math.max(best, state.score)}</b></span></div>
+      <div className="dz-2048" {...swipe} role="grid" aria-label="Tablero 2048">
+        {state.board.map((v, i) => (<div key={i} className="dz-tile" data-v={v} style={v ? { background: `hsl(${262 + Math.log2(v) * 7}, 68%, ${24 + Math.min(Math.log2(v), 11) * 3.4}%)`, fontSize: v >= 1024 ? 17 : v >= 128 ? 20 : 24 } : undefined}>{v || ""}</div>))}
+      </div>
+      <p className="dz-hint">Desliza en el tablero (o usa las flechas) para juntar números iguales.</p>
+      <DPad onDir={doMove} />
+      <button className="cl-btn" onClick={restart}><RotateCcw size={14} /> Reiniciar</button>
+      {(state.over || state.won) && (
+        <div className="game-result">
+          <b className="dz-big">{state.won ? "¡Llegaste a 2048! 🎉" : "Sin movimientos"}</b>
+          <p>{state.score} puntos. {state.won ? "Puedes seguir si quieres." : "Esta vez fue así; la próxima sale distinto."}</p>
+          {state.won && <button className="play-again-btn" onClick={() => setState({ ...state, won: false, keepGoing: true })}>Seguir jugando</button>}
+          <button className="play-again-btn" onClick={restart}>Nueva partida</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===================================================================
+// 2) SERPIENTE NEÓN
+// ===================================================================
+const newSnake = () => {
+  const snake = [{ x: 7, y: 7 }, { x: 6, y: 7 }, { x: 5, y: 7 }];
+  return { snake, dir: "R", food: placeFood(snake), score: 0, alive: true };
+};
+function SnakeGame() {
+  const canvasRef = useRef(null);
+  const sRef = useRef(newSnake());
+  const dirRef = useRef("R");
+  const [phase, setPhase] = useState("ready");
+  const [score, setScore] = useState(0);
+  const [best, report, d] = useBestScore("serpiente");
+  const draw = () => {
+    const c = canvasRef.current; if (!c) return; const ctx = c.getContext("2d"); const cell = 20; const s = sRef.current;
+    ctx.fillStyle = "#1a0d38"; ctx.fillRect(0, 0, 300, 300);
+    ctx.strokeStyle = "rgba(196,181,253,0.07)";
+    for (let i = 0; i <= NS; i++) { ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, 300); ctx.moveTo(0, i * cell); ctx.lineTo(300, i * cell); ctx.stroke(); }
+    if (s.food) { ctx.fillStyle = "#FF7A9C"; ctx.shadowColor = "#FF7A9C"; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(s.food.x * cell + 10, s.food.y * cell + 10, 6, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; }
+    s.snake.forEach((p, i) => { ctx.fillStyle = i === 0 ? "#EEE7FF" : `hsl(${265 + i * 2}, 80%, ${70 - Math.min(i, 20)}%)`; ctx.shadowColor = "#A78BFA"; ctx.shadowBlur = i === 0 ? 14 : 6; ctx.fillRect(p.x * cell + 2, p.y * cell + 2, cell - 4, cell - 4); });
+    ctx.shadowBlur = 0;
+  };
+  const turn = (dir) => {
+    if (OPP[dir] === sRef.current.dir && sRef.current.snake.length > 1) return;
+    dirRef.current = dir;
+    setPhase((p) => (p === "ready" ? "playing" : p));
+  };
+  useKeys(turn);
+  const swipe = useSwipe(turn, 18);
+  useEffect(() => {
+    if (phase !== "playing") { draw(); return undefined; }
+    const speed = Math.max(70, 150 - d * 25);
+    const id = setInterval(() => {
+      const s = sRef.current;
+      const dir = OPP[dirRef.current] === s.dir ? s.dir : dirRef.current;
+      const next = stepSnake({ ...s, dir });
+      sRef.current = next.alive ? next : { ...s, alive: false };
+      draw();
+      if (next.alive) setScore(next.score);
+      else { report(s.score); setPhase("over"); }
+    }, Math.max(60, speed - Math.min(sRef.current.score * 2, 60)));
+    return () => clearInterval(id);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const restart = () => { sRef.current = newSnake(); dirRef.current = "R"; setScore(0); setPhase("ready"); };
+  return (
+    <div className="game-stage">
+      <div className="game-score-row"><span>Comidas <b>{score}</b></span><span>Récord <b>{Math.max(best, score)}</b></span></div>
+      <div className="canvas-wrap" {...swipe}>
+        <canvas ref={canvasRef} width={300} height={300} className="game-canvas" />
+        {phase !== "playing" && (
+          <div className="canvas-overlay">
+            <b className="dz-big">{phase === "over" ? "Fin" : "Serpiente neón"}</b>
+            <span className="dz-hint">{phase === "over" ? `${score} comidas` : "Los bordes te llevan al lado opuesto. Elige una dirección para empezar."}</span>
+            {phase === "over" && <button className="play-again-btn" onClick={restart}>Otra vez</button>}
+          </div>
+        )}
+      </div>
+      <DPad onDir={turn} />
+    </div>
+  );
+}
+
+// ===================================================================
+// 3) BUSCAMINAS
+// ===================================================================
+const MS = 8;
+function MinesGame() {
+  const [, , d] = useBestScore("minas", true);
+  const mineCount = [10, 13, 16][d];
+  const [cells, setCells] = useState(() => Array.from({ length: MS * MS }, () => ({ mine: false, open: false, flag: false, n: 0 })));
+  const [started, setStarted] = useState(false);
+  const [status, setStatus] = useState("play");
+  const [flagMode, setFlagMode] = useState(false);
+  const [secs, setSecs] = useState(0);
+  const [best, report] = useBestScore("minas", true);
+  useEffect(() => {
+    if (!started || status !== "play") return undefined;
+    const t0 = Date.now(); const id = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => clearInterval(id);
+  }, [started, status]);
+  const reset = () => { setCells(Array.from({ length: MS * MS }, () => ({ mine: false, open: false, flag: false, n: 0 }))); setStarted(false); setStatus("play"); setSecs(0); setFlagMode(false); };
+  const tap = (i) => {
+    if (status !== "play") return;
+    let cs = cells;
+    if (flagMode) { if (cs[i].open) return; setCells(cs.map((x, k) => (k === i ? { ...x, flag: !x.flag } : x))); return; } // poner bandera no arma el tablero ni inicia el reloj
+    if (!started) { cs = buildMines(MS, mineCount, i); setStarted(true); }
+    const c = cs[i];
+    if (c.flag || c.open) { setCells(cs); return; }
+    if (c.mine) { setCells(cs.map((x) => (x.mine ? { ...x, open: true } : x))); setStatus("lost"); return; }
+    cs = floodOpen(cs, MS, i);
+    setCells(cs);
+    if (minesWon(cs)) { setStatus("won"); report(Math.max(1, secs)); }
+  };
+  const flags = cells.filter((c) => c.flag).length;
+  return (
+    <div className="game-stage">
+      <div className="game-score-row"><span>Minas <b>{mineCount - flags}</b></span><span>Tiempo <b>{secs}s</b></span><span>Mejor <b>{best ? `${best}s` : "—"}</b></span></div>
+      <div className="dz-mines">
+        {cells.map((c, i) => (
+          <button key={i} className={`dz-mc ${c.open ? "open" : ""} ${c.open && c.mine ? "boom" : ""}`} data-n={c.open && !c.mine ? c.n : 0} onClick={() => tap(i)} aria-label={`Casilla ${i + 1}`}>
+            {c.open ? (c.mine ? "💣" : (c.n || "")) : (c.flag ? "🚩" : "")}
+          </button>
+        ))}
+      </div>
+      <div className="cl-row">
+        <button className={`cl-pill ${!flagMode ? "on" : ""}`} onClick={() => setFlagMode(false)}><Shovel size={13} /> Destapar</button>
+        <button className={`cl-pill ${flagMode ? "on" : ""}`} onClick={() => setFlagMode(true)}><Flag size={13} /> Bandera</button>
+        <button className="cl-btn" onClick={reset}><RotateCcw size={14} /></button>
+      </div>
+      <p className="dz-hint">El primer toque nunca es una mina. Los números dicen cuántas minas hay alrededor.</p>
+      {status !== "play" && (
+        <div className="game-result">
+          <b className="dz-big">{status === "won" ? "¡Despejado! 🎉" : "Pisaste una mina 💥"}</b>
+          <p>{status === "won" ? `${Math.max(1, secs)} segundos.` : "No pasa nada, otro tablero."}</p>
+          <button className="play-again-btn" onClick={reset}>Otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===================================================================
+// 4) POP-IT (fidget sin puntaje)
+// ===================================================================
+const POP_ROWS = 6; const POP_COLS = 5; const POP_COLORS = ["#8B5CF6", "#A78BFA", "#FF7A9C", "#F2C879", "#7DD3FC", "#86EFAC"];
+function PopGame() {
+  const [popped, setPopped] = useState(() => Array(POP_ROWS * POP_COLS).fill(false));
+  const [total, setTotal] = useState(() => Number(loadLocal("tdnight_pop_total", 0)) || 0);
+  const [wave, setWave] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const pop = (i) => {
+    if (wave) return;
+    const nextP = popped.slice(); nextP[i] = !nextP[i];
+    setPopped(nextP);
+    if (nextP[i]) { const t = total + 1; setTotal(t); saveLocal("tdnight_pop_total", t); }
+    if (nextP.every(Boolean)) { setWave(true); timer.current = setTimeout(() => { setPopped(Array(POP_ROWS * POP_COLS).fill(false)); setWave(false); }, 900); }
+  };
+  const left = popped.filter((p) => !p).length;
+  return (
+    <div className="game-stage">
+      <div className="game-score-row"><span>Reventadas en total <b>{total}</b></span></div>
+      <div className="dz-pop" style={{ gridTemplateColumns: `repeat(${POP_COLS}, 1fr)` }}>
+        {popped.map((p, i) => (
+          <button key={i} className={`dz-bubble ${p ? "popped" : ""} ${wave ? "wave" : ""}`} style={{ "--c": POP_COLORS[Math.floor(i / POP_COLS) % POP_COLORS.length], animationDelay: wave ? `${(i % POP_COLS + Math.floor(i / POP_COLS)) * 45}ms` : undefined }} onClick={() => pop(i)} aria-label={p ? "Reventada" : "Burbuja"} aria-pressed={p} />
+        ))}
+      </div>

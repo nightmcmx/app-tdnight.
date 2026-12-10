@@ -1,0 +1,76 @@
+        <p className="fin-hint">{weekCount === 0 ? "Aún sin victorias anotadas esta semana. Con una basta para empezar." : `${weekCount} de 7 días con al menos una victoria. No hay racha que romper: cada día suma.`}</p>
+      </div>
+
+      <div className="note-editor" style={{ marginBottom: 14 }}>
+        <p className="vc-title">Para los días difíciles</p>
+        <p className="fin-hint">Tus propias victorias, para recordarte lo que sí has hecho.</p>
+        <button className="editor-btn primary" onClick={remember}>Recuérdame una victoria</button>
+        {remembered && (
+          <div className="vc-remember">{remembered.empty
+            ? "Todavía no hay victorias guardadas. Haz el cierre de hoy y aquí aparecerán."
+            : (<><b>“{remembered.text}”</b><small>{agoText(remembered.dateISO)}</small><button className="vc-link" onClick={remember}>otra</button></>)}</div>
+        )}
+      </div>
+
+      <div className="note-editor" style={{ marginBottom: 14 }}>
+        <p className="vc-title">Recordatorio diario</p>
+        <label className="vc-check"><input type="checkbox" checked={cfg.remind} onChange={(e) => setCfg({ ...cfg, remind: e.target.checked })} /> Avisarme para cerrar el día</label>
+        {cfg.remind && (
+          <div className="vc-time"><span>a las</span>
+            <input type="time" className="vc-input" value={`${pad(cfg.hour)}:${pad(cfg.minute)}`} onChange={(e) => { const [h, m] = e.target.value.split(":").map(Number); if (Number.isFinite(h) && Number.isFinite(m)) setCfg({ ...cfg, hour: h, minute: m }); }} />
+          </div>
+        )}
+        {cfg.remind && <p className="fin-hint">Necesita que permitas las notificaciones de TDNight.</p>}
+      </div>
+
+      {log.length > 0 && (
+        <div className="note-editor" style={{ marginBottom: 14 }}>
+          <p className="vc-title">Mis victorias</p>
+          {shown.map((e) => (
+            <div key={e.id} className="vc-day">
+              <div className="vc-day-head"><b>{dayLabel(e.dateISO)}</b><button className="vc-x" aria-label="Borrar este día" onClick={() => removeEntry(e.id)}><Trash2 size={14} /></button></div>
+              {e.wins.length ? e.wins.map((w) => (<p key={w} className="vc-win">✓ {w}</p>)) : <p className="fin-hint">(sin victorias anotadas)</p>}
+              {e.tomorrow.length > 0 && <p className="fin-hint">Para mañana: {e.tomorrow.join(" · ")}</p>}
+            </div>
+          ))}
+          {log.length > 5 && <button className="editor-btn" onClick={() => setShowAll(!showAll)}>{showAll ? "Ver menos" : `Ver todo (${log.length} días)`}</button>}
+        </div>
+      )}
+    </>
+  );
+}
+
+export const CIERRE_CSS = `
+        /* Cierre del día y victorias */
+        .vc-step { font-size: 12px; color: var(--ink-soft); margin: 0 0 6px; }
+        .vc-title { font-family: 'Fraunces', serif; font-size: 17px; font-weight: 600; color: var(--ink); margin: 0 0 4px; }
+        .vc-inputs { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+        .vc-input { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 14px; padding: 12px 14px; font-family: 'Sora', sans-serif; font-size: 14px; width: 100%; }
+        .vc-input:focus { outline: none; border-color: var(--accent-strong); }
+        .vc-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+        .vc-chip { background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); border-radius: 999px; padding: 7px 12px; font-family: 'Sora', sans-serif; font-size: 12.5px; cursor: pointer; }
+        .vc-chip:active { background: var(--sage-dark); color: #F7F4EC; }
+        .vc-check { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ink); margin: 4px 0 14px; }
+        .vc-check input { accent-color: var(--sage); width: 18px; height: 18px; }
+        .vc-time { display: flex; align-items: center; gap: 10px; color: var(--ink-soft); font-size: 13px; margin: 6px 0; }
+        .vc-time .vc-input { width: auto; }
+        .vc-week { display: flex; justify-content: space-between; margin: 10px 0 12px; }
+        .vc-dot { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .vc-dot span { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; color: #F7F4EC; font-weight: 700; }
+        .vc-dot.on span { background: var(--sage); border-color: var(--accent-strong); box-shadow: 0 0 14px rgba(167,139,250,0.45); }
+        .vc-dot.today span { border-color: var(--accent-strong); }
+        .vc-dot small { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; }
+        .vc-remember { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--paper); border: 1px solid var(--accent-strong); display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--ink); }
+        .vc-remember small { color: var(--ink-soft); }
+        .vc-link { align-self: flex-start; background: none; border: none; color: var(--accent-strong); font-family: 'Sora', sans-serif; font-size: 12.5px; text-decoration: underline; cursor: pointer; padding: 0; }
+        .vc-day { padding: 10px 0; border-bottom: 1px solid var(--line); }
+        .vc-day-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink); text-transform: capitalize; }
+        .vc-x { background: none; border: none; color: var(--ink-soft); cursor: pointer; display: flex; }
+        .vc-win { margin: 4px 0 0; font-size: 13.5px; color: var(--ink); }
+        .vc-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 10px; color: var(--accent-strong); }
+        .tpl-row { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
+        .tpl-label { font-size: 12px; color: var(--ink-soft); }
+        .tpl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+        .tpl-chip { background: var(--paper); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 7px 12px; font-family: 'Sora', sans-serif; font-size: 12.5px; cursor: pointer; }
+        .tpl-chip:active { background: var(--sage-dark); color: #F7F4EC; }
+`;

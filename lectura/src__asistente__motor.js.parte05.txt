@@ -1,0 +1,52 @@
+        if (r) res = r; else if (r === false && !grande && st.pend && st.pend.turnos < 2) res = R("No te entendí esa parte. " + (st.pend.falta === "monto" ? F.sinMonto() : "¿Me lo dices de otra forma?"), []);
+        else st.pend = null;
+      }
+    }
+    // 3) Seguimientos con contexto
+    if (!res) res = await seguimiento(f);
+    // 3b) Capa 4: tareas para IA en línea (investigar, redactar, planear, letras, ideas de beats, razonamiento largo)
+    if (!res) res = await rutaEnLinea(f, texto);
+    // 4) Intención por puntaje
+    if (!res) {
+      const d = decide(f);
+      if (d.tipo === "ok") res = await H[d.id](f);
+      else {
+        const cand = (d.candidatos.length ? d.candidatos.map((c) => c.id) : POR_DEFECTO).slice(0, 3);
+        if (cand.length < 2) POR_DEFECTO.forEach((c) => { if (!cand.includes(c) && cand.length < 3) cand.push(c); });
+        res = R(d.tipo === "ambigua" ? F.ambigua() : F.noEntendi(), cand.map((id) => ({ label: ETQ[id], accion: { t: "intent", id, texto } })));
+      }
+    }
+    st.turnos.push({ texto: String(texto).slice(0, 80), ts: Date.now() }); if (st.turnos.length > 12) st.turnos.shift();
+    return res;
+  }
+
+  // ===================== PUNTO DE ENTRADA: BOTONES =====================
+  async function accion(a) {
+    if (!a) return null;
+    switch (a.t) {
+      case "deshacer": return deshacer(a.id);
+      case "cancelar": st.pend = null; return R(F.cancelado());
+      case "borrarOk": return borrarOk(a);
+      case "intent": { st.pend = null; return H[a.id](analiza(a.texto || "", ctxA())); }
+      case "slot": { if (!st.pend) return null; return rellenar(analiza("", { now: ahora() }), a.valor); }
+      case "med": { st.pend = null; return H.medicamento(analiza("", { now: ahora() }), { id: a.id }); }
+      case "medTodas": { st.pend = null; return H.medicamento(analiza("todas", { now: ahora() })); }
+      case "comida": { st.pend = null; return H.comida(analiza(a.meal === "desayuno" ? "ya desayuné" : a.meal === "cena" ? "ya cené" : "ya comí", { now: ahora() })); }
+      case "plan": { const r = D.guardarPlan(a.textos || []); const bad = guardadoOk(r, "Plan de hoy"); if (bad) return bad; if (!r.agregados) return R("Tu plan de hoy ya tiene esas cosas o está lleno (máximo 3). Lo ves en Inicio › Mi día en 3."); const id = regDeshacer("plan de hoy", r.deshacer); return R(`Listo, tu plan de hoy quedó con ${r.agregados} ${r.agregados === 1 ? "cosa" : "cosas"}. Lo ves en Inicio › Mi día en 3.`, [{ label: "🚀 Arrancar con el primero", abrir: "arranque" }, botonDeshacer(id)], { deshacer: id }); }
+      case "recat": { const r = D.cambiarPorId(D.K.gastos, a.id, { category: a.cat }); const bad = guardadoOk(r, "Categoría"); if (bad) return bad; const antes = r.antes; const id = regDeshacer("categoría", () => D.cambiarPorId(D.K.gastos, a.id, { category: antes.category })); return R(`Listo, quedó en ${a.cat}.`, [botonDeshacer(id)], { deshacer: id }); }
+      case "onlineEnviar": { const p = st.pendOnline; st.pendOnline = null; if (!p) return null; return enviarEnLinea({ texto: p.texto, tipo: p.tipo, contexto: a.conContexto ? p.contexto : "", fuerte: p.fuerte }); }
+      case "onlineCancelar": st.pendOnline = null; return R(F.cancelado());
+      case "onlineUnaVez": { if (!(await env.online.hayClaves())) return R("Primero necesito una clave gratuita (Ajustes ⚙️).", [{ label: "⚙️ Abrir Ajustes", abrir: "__ajustes" }]); if (!env.online.enLinea()) return R("📴 Sigues sin internet. Cuando vuelva, vuelve a pedírmelo."); return enviarEnLinea({ texto: a.texto, tipo: a.tipo, fuerte: a.fuerte }); }
+      case "colaQuitar": env.online && env.online.quitar(a.id); return R("Listo, lo saqué de la cola.");
+      case "guardarNota": {
+        const fu = (a.fuentes || []).length ? `\n\nFuentes:\n${a.fuentes.map((x) => `[${x.n}] ${x.titulo} — ${x.url}`).join("\n")}` : "";
+        const id = crearNota({ title: tituloDe(a.pedido), body: `${a.texto}${fu}`.slice(0, 20000), label: ETIQUETA_NOTA[a.tipo] || "" });
+        const did = regDeshacer("nota", () => { aPapelera(id); return { ok: true }; }); return R("Guardada como nota ✅", [botonDeshacer(did)], { deshacer: did });
+      }
+      case "notaPsiq": { const id = crearNota({ title: "Para mi psiquiatra", body: cap(String(a.texto || "").trim()), label: "Cosas Extra" }); const did = regDeshacer("nota", () => { aPapelera(id); return { ok: true }; }); return R("Anotado en Notas › Cosas Extra. Llévalo a tu próxima cita.", [botonDeshacer(did)], { deshacer: did }); }
+      default: return null;
+    }
+  }
+
+  return { responder, accion, estado: st };
+}

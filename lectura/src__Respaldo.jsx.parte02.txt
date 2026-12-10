@@ -1,0 +1,122 @@
+      if (r.pending === 0 || (!r.uploaded && !r.downloaded)) break;
+      setAudioMsg(`Sincronizando audios… (faltan ${r.pending})`);
+    }
+    setBusy(false);
+    if (!r) setAudioMsg("Falta conectar tu GitHub arriba.");
+    else if (r.error) setAudioMsg(`❌ ${r.error}`);
+    else {
+      const parts = [];
+      if (tot.uploaded) parts.push(`${tot.uploaded} subido${tot.uploaded === 1 ? "" : "s"}`);
+      if (tot.downloaded) parts.push(`${tot.downloaded} recuperado${tot.downloaded === 1 ? "" : "s"}`);
+      if (tot.removedRemote || tot.removedLocal) parts.push(`${tot.removedRemote + tot.removedLocal} borrado${tot.removedRemote + tot.removedLocal === 1 ? "" : "s"}`);
+      setAudioMsg(`✅ Audios al día${parts.length ? ` (${parts.join(", ")})` : ""}.${r.pending ? ` Faltan ${r.pending}; vuelve a tocar.` : ""}`);
+    }
+  };
+
+  const toggleAuto = () => { patchCfg({ auto: cfg.auto === false }); refresh(); };
+  const disconnect = () => { saveLocal(CFG_KEY, null); setCfg(null); setToken(""); setMsg("Desconectado. Tu respaldo en GitHub sigue ahí; aquí ya no se actualiza."); };
+
+  const fetchRestore = async () => {
+    setBusy(true); setMsg("Buscando tu último respaldo…");
+    try { setConfirmRestore(await ghDownload(cfg)); setMsg(""); } catch (e) { setMsg(`❌ ${netMsg(e)}`); }
+    setBusy(false);
+  };
+  const doRestore = () => {
+    try { applyBackup(confirmRestore); setMsg("✅ Restaurado. Reiniciando la app…"); setConfirmRestore(null); } catch (e) { setMsg(`❌ ${e.message}`); }
+  };
+
+  const copyBackup = async () => {
+    const text = JSON.stringify(collectBackup());
+    try {
+      const file = new File([text], "tdnight-respaldo.json", { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Respaldo TDNight" }); setMsg("Elige 'Guardar en Archivos' para guardarlo en iCloud Drive."); return; }
+    } catch (e) { /* cae al portapapeles */ }
+    try { await navigator.clipboard.writeText(text); setMsg("Respaldo copiado. Pégalo en una nota de la app Notas de Apple o en un mensaje a ti mismo/a."); }
+    catch (e) { setMsg("No se pudo copiar automáticamente."); }
+  };
+  const restoreFromPaste = () => {
+    try { setConfirmRestore(JSON.parse(pasteText.trim())); setMsg(""); } catch (e) { setMsg("❌ El texto pegado no es un respaldo válido."); }
+  };
+
+  const count = confirmRestore?.data ? Object.keys(confirmRestore.data).length : 0;
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+      <p className="greeting">Respaldo en la nube</p>
+      <p className="subline">Tus datos viven solo en este iPhone. Si borras la app o se pierde el teléfono, se pierden. Aquí guardas una copia privada en tu GitHub.</p>
+
+      <div className="calma-hero" style={{ fontSize: 13 }}>
+        <Cloud size={16} style={{ verticalAlign: "-3px", marginRight: 6 }} />
+        {connected ? (
+          <>Último respaldo: <b>{ago(cfg.lastAt)}</b>{cfg.lastError ? <span style={{ color: "var(--coral)" }}> · último intento falló: {cfg.lastError}</span> : null}</>
+        ) : "Aún no está conectado."}
+      </div>
+      {msg && <p className="fin-hint" style={{ marginBottom: 12, fontSize: 13, color: msg.startsWith("❌") ? "var(--coral)" : "var(--ink)" }}>{msg}</p>}
+
+      {confirmRestore && (
+        <div className="note-editor" style={{ marginBottom: 14, borderColor: "var(--coral)" }}>
+          <p className="focus-caption" style={{ margin: 0 }}><b>¿Restaurar este respaldo?</b></p>
+          <p className="fin-hint">Guardado {ago(confirmRestore.savedAt)} · {count} conjuntos de datos. Reemplaza lo que hay ahora en esta app. Antes se guarda una copia de seguridad local de lo actual.</p>
+          <button className="editor-btn primary" onClick={doRestore}>Sí, restaurar</button>
+          <button className="editor-btn ghost" onClick={() => setConfirmRestore(null)}>Cancelar</button>
+        </div>
+      )}
+
+      {!connected ? (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <p className="focus-caption" style={{ margin: 0 }}><b>Conectar mi GitHub</b></p>
+          <p className="fin-hint">Sigue la guía GUIA-RESPALDO. Necesitas un repositorio <b>privado</b> y un token con permiso de Contents (lectura y escritura) solo para ese repositorio.</p>
+          <input className="note-label-input" placeholder="Mi usuario de GitHub" autoCapitalize="none" autoCorrect="off" value={owner} onChange={(e) => setOwner(e.target.value)} />
+          <input className="note-label-input" placeholder="Nombre del repositorio" autoCapitalize="none" autoCorrect="off" value={repo} onChange={(e) => setRepo(e.target.value)} />
+          <input className="note-label-input" type="password" placeholder="Token (github_pat_…)" autoCapitalize="none" autoCorrect="off" value={token} onChange={(e) => setToken(e.target.value)} />
+          <button className="editor-btn primary" disabled={busy} onClick={connect}>Guardar y respaldar</button>
+        </div>
+      ) : (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <button className="editor-btn primary" disabled={busy} onClick={backupNow}>Respaldar ahora</button>
+          <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} disabled={busy} onClick={fetchRestore}>Restaurar desde la nube</button>
+          <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={toggleAuto}>Respaldo automático: {cfg.auto === false ? "apagado" : "encendido"}</button>
+          <p className="fin-hint">Automático: al abrir y al salir de la app, si hubo cambios (máx. cada 15 min). Cada respaldo queda como una versión en GitHub.</p>
+          <button className="editor-btn ghost" onClick={disconnect}>Desconectar</button>
+        </div>
+      )}
+
+      {connected && onSyncNotes && (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <p className="focus-caption" style={{ margin: 0 }}><b>Notas en la computadora</b></p>
+          <p className="fin-hint">Tus notas se sincronizan solas con el archivo <b>tdnight-notas.json</b> de tu repositorio (al abrir la app, a los ~20 s de editar y cada rato). En la PC ábrelas y edítalas con <b>TDNight-Notas-PC.html</b>: escribe <b>{cfg.owner}/{cfg.repo}</b> y el token.</p>
+          <p className="fin-hint">Última sincronización: <b>{ago(ns.lastAt)}</b>{ns.lastError ? <span style={{ color: "var(--coral)" }}> · falló: {ns.lastError}</span> : null}</p>
+          <button className="editor-btn primary" disabled={busy} onClick={syncNotesNow}>Sincronizar notas ahora</button>
+          {notesMsg && <p className="fin-hint" style={{ color: notesMsg.startsWith("❌") ? "var(--coral)" : "var(--ink)" }}>{notesMsg}</p>}
+        </div>
+      )}
+
+      {connected && onSyncAudios && (
+        <div className="note-editor" style={{ marginBottom: 16 }}>
+          <p className="focus-caption" style={{ margin: 0 }}><b>Audios en la nube</b></p>
+          <p className="fin-hint">Tus notas de voz se guardan solas en la carpeta <b>audios</b> de tu repositorio privado (unos segundos después de grabar). Si borras un audio aquí, se borra también allá. Si reinstalas la app, vuelven al conectar tu GitHub. En la PC los escuchas en <b>TDNight-Notas-PC</b>.</p>
+          <p className="fin-hint">En este teléfono: <b>{audioCount}</b> · En la nube: <b>{as.remoteCount}</b> ({(as.remoteBytes / 1048576).toFixed(1)} MB) · Última vez: <b>{ago(as.lastAt)}</b>{as.lastError ? <span style={{ color: "var(--coral)" }}> · {as.lastError}</span> : null}</p>
+          <button className="editor-btn primary" disabled={busy} onClick={syncAudiosNow}>Sincronizar audios ahora</button>
+          {audioMsg && <p className="fin-hint" style={{ color: audioMsg.startsWith("❌") ? "var(--coral)" : "var(--ink)" }}>{audioMsg}</p>}
+        </div>
+      )}
+
+      <div className="note-editor" style={{ marginBottom: 16 }}>
+        <p className="focus-caption" style={{ margin: 0 }}><b>Copia manual (sin cuentas)</b></p>
+        <p className="fin-hint">Sirve como plan B. Guarda un archivo en Archivos/iCloud Drive o copia el texto y pégalo en la app Notas de Apple.</p>
+        <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={copyBackup}><Copy size={15} style={{ marginRight: 6 }} /> Guardar / copiar respaldo</button>
+        <textarea className="note-label-input" rows={3} placeholder="Para restaurar: pega aquí el texto del respaldo" value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+        <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={restoreFromPaste}>Restaurar con el texto pegado</button>
+      </div>
+
+      <p className="fin-hint">Incluye: notas, ideas, salud, finanzas, Calma, Arrancar, minijuegos y ajustes. Los <b>audios</b> se respaldan aparte (sección “Audios en la nube”), porque pesan mucho.</p>
+    </>
+  );
+}
+
+export const RESPALDO_CSS = `
+
+        /* Respaldo en la nube */
+        textarea.note-label-input { width: 100%; box-sizing: border-box; font-family: inherit; resize: vertical; }
+`;

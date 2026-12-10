@@ -1,0 +1,124 @@
+    <div className="ios-sheet-overlay" onClick={onCerrar}>
+      <div className="ios-sheet pd-sheet" role="dialog" aria-modal="true" aria-label={inicial ? "Editar pendiente" : "Nuevo pendiente"} onClick={(e) => e.stopPropagation()}>
+        <div className="ios-grabber" />
+        <div className="ios-sheet-top">
+          <button className="ios-sheet-done pd-cancel" onClick={onCerrar}>Cancelar</button>
+          <b>{inicial ? "Editar" : "Nuevo pendiente"}</b>
+          <button className="ios-sheet-done" onClick={() => guardar(false)} disabled={!puede} style={!puede ? { opacity: 0.4 } : undefined}>Guardar</button>
+        </div>
+        <input className="pd-input" placeholder="¿Qué tienes pendiente?" value={titulo} maxLength={120} autoFocus onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") guardar(false); }} aria-label="Título del pendiente" />
+        <p className="ios-label pd-lab">Categoría</p>
+        <div className="pd-seg" role="radiogroup" aria-label="Categoría">
+          {CATEGORIAS.map((c) => <button key={c} role="radio" aria-checked={categoria === c} className={categoria === c ? "on" : ""} onClick={() => setCategoria(c)}>{c}</button>)}
+        </div>
+        <p className="ios-label pd-lab">Prioridad</p>
+        <div className="pd-seg" role="radiogroup" aria-label="Prioridad">
+          {PRIORIDADES.map((p) => <button key={p.id} role="radio" aria-checked={prioridad === p.id} className={`${prioridad === p.id ? "on" : ""} prio-${p.id}`} onClick={() => setPrioridad(p.id)}>{p.label}</button>)}
+        </div>
+        <p className="ios-label pd-lab">Fecha límite (opcional)</p>
+        <div className="pd-fecha-row">
+          <input className="pd-input" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha límite" />
+          {fecha && <button className="pd-link" onClick={() => setFecha("")}>Quitar fecha</button>}
+        </div>
+        {inicial && esMus(inicial.categoria) && categoria === inicial.categoria && !inicial.hecha && (
+          <div className="pd-avance"><span>{avanceTexto(inicial.avance)}</span><button className="pd-pill" onClick={onAvance}>Marcar avance hoy</button></div>
+        )}
+        {puedeEnviar && <button className="pd-gcal" onClick={() => guardar(true)}>{inicial && inicial.gcalId ? "Guardar y actualizar en Google Calendar" : "Guardar y enviar a Google Calendar"}</button>}
+        {inicial && <button className="pd-borrar" onClick={onBorrar}>Eliminar pendiente</button>}
+      </div>
+    </div>
+  );
+}
+
+export default function Pendientes({ onBack, categoriaInicial = null, onCambio }) {
+  const [items, setItems] = useState(() => cargarPendientes());
+  const ref = useRef(items); ref.current = items;
+  const [filtro, setFiltro] = useState(categoriaInicial);
+  const [hoja, setHoja] = useState(null); // null | { id: string | null }
+  const [verHechos, setVerHechos] = useState(false);
+
+  const aplica = (sig) => { const fin = persistir(ref.current, sig); ref.current = fin; setItems(fin); if (onCambio) onCambio(); };
+  const crear = (d) => { const id = idP(); aplica([{ id, ...d, hecha: false, creado: Date.now(), completado: null }, ...ref.current]); return id; };
+  const cambia = (id, parche) => aplica(ref.current.map((i) => {
+    if (i.id !== id) return i;
+    const n = { ...i, ...parche };
+    if (parche.categoria && parche.categoria !== i.categoria) { delete n.lid; delete n.avance; delete n.detalle; } // cambia de categoría: el espejo anterior se retira
+    return n;
+  }));
+  const alterna = (id) => { const i = ref.current.find((x) => x.id === id); if (i) cambia(id, { hecha: !i.hecha, completado: i.hecha ? null : Date.now() }); };
+  const borra = (id) => aplica(ref.current.filter((i) => i.id !== id));
+  const avance = (id) => cambia(id, { avance: hoyISO() });
+
+  // ----- Google Calendar -----
+  const [gc, setGc] = useState({ conectado: hayVinculo(), abierto: false, vista: "hoy", eventos: null, cargando: false, aviso: "" });
+  const gp = (p) => setGc((g) => ({ ...g, ...p }));
+  const falla = (e) => gp({ cargando: false, aviso: (e && e.message) || "No se pudo completar.", ...(e && e.codigo === "SIN_SESION" ? { conectado: false, eventos: null } : {}) });
+  const cargaEventos = async (vista, fresco, conservaAviso) => { gp({ cargando: true, vista, ...(conservaAviso ? {} : { aviso: "" }) }); try { gp({ eventos: await eventosProximos(vista, fresco), cargando: false }); } catch (e) { falla(e); } };
+  const abreCal = () => { const abrir = !gc.abierto; gp({ abierto: abrir }); if (abrir && gc.conectado && !gc.eventos) cargaEventos(gc.vista, false); };
+  const conectaCal = async () => { gp({ cargando: true, aviso: "" }); try { await conectar(); gp({ conectado: true, abierto: true }); await cargaEventos("hoy", true); } catch (e) { falla(e); } };
+  const desconectaCal = async () => { try { await desconectar(); } catch (e) { /* aun así se limpia lo local */ } gp({ conectado: false, abierto: false, eventos: null, aviso: "Cuenta de Google desconectada." }); };
+  const enviaItem = async (id) => {
+    const i = ref.current.find((x) => x.id === id); if (!elegibleCal(i)) return false;
+    try { const gid = await enviarPendiente(i); cambia(id, { gcalId: gid }); return true; } catch (e) { falla(e); return false; }
+  };
+  const enviaUno = async (id) => { gp({ cargando: true, aviso: "Enviando a Google Calendar…" }); const ok = await enviaItem(id); if (ok) { gp({ cargando: false, aviso: "Enviado a Google Calendar ✓" }); if (gc.abierto) cargaEventos(gc.vista, true, true); } };
+  const enviaTodos = async () => {
+    const lista = ref.current.filter((i) => elegibleCal(i) && !i.gcalId); let n = 0; gp({ cargando: true, aviso: `Enviando ${lista.length}…` });
+    for (const i of lista) { if (await enviaItem(i.id)) n++; else return; }
+    gp({ cargando: false, aviso: `Se enviaron ${n} pendiente${n === 1 ? "" : "s"} a Google Calendar ✓` }); if (gc.abierto) cargaEventos(gc.vista, true, true);
+  };
+  const porEnviar = items.filter((i) => elegibleCal(i) && !i.gcalId).length;
+
+  const cuenta = (cat) => items.filter((i) => !i.hecha && (!cat || i.categoria === cat)).length;
+  const visibles = items.filter((i) => !filtro || i.categoria === filtro).sort(ordenar);
+  const abiertos = visibles.filter((i) => !i.hecha), hechos = visibles.filter((i) => i.hecha);
+  const editando = hoja && hoja.id ? items.find((i) => i.id === hoja.id) : null;
+
+  const fila = (i) => {
+    const f = fechaInfo(i.fecha); const p = PRIORIDADES.find((x) => x.id === i.prioridad) || PRIORIDADES[1];
+    return (
+      <div key={i.id} className={`pd-row ${i.hecha ? "done" : ""}`}>
+        <button className={`pd-check ${i.hecha ? "on" : ""}`} onClick={() => alterna(i.id)} aria-label={i.hecha ? `Reabrir ${i.titulo}` : `Completar ${i.titulo}`}>{i.hecha ? "✓" : ""}</button>
+        <button className="pd-main" onClick={() => setHoja({ id: i.id })} aria-label={`Editar ${i.titulo}`}>
+          <b>{i.titulo}</b>
+          <span className="pd-meta">
+            <span className="pd-cat">{i.categoria}</span>
+            {f && !i.hecha && <span className={`pd-fecha ${f.urgente ? "urg" : ""}`}>{f.texto}</span>}
+            {!i.hecha && <span className={`pd-prio prio-${p.id}`}>● {p.label}</span>}
+            {i.detalle && <span className="pd-det">{i.detalle}</span>}
+          </span>
+        </button>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Atrás</button>
+      <div className="pd-head">
+        <div><p className="greeting" style={{ margin: 0 }}>Pendientes</p><p className="subline" style={{ margin: "2px 0 0" }}>{cuenta(null) === 0 ? "Todo al día ✓" : `${cuenta(null)} por hacer`}</p></div>
+        <button className="pd-new" onClick={() => setHoja({ id: null })} aria-label="Nuevo pendiente"><Plus size={16} /> Nuevo</button>
+      </div>
+
+      <div className="ios-list pd-cal">
+        <div className="pd-cal-head">
+          <button className="pd-cal-title" onClick={gc.conectado ? abreCal : conectaCal} aria-expanded={gc.conectado ? gc.abierto : undefined}>
+            <span className="pd-cal-ico" aria-hidden="true">📅</span>
+            <span className="pd-cal-text"><b>Google Calendar</b><small>{gc.conectado ? (gc.abierto ? "Conectado" : "Conectado · toca para ver tus eventos") : "Conecta tu cuenta para ver tus eventos"}</small></span>
+          </button>
+          {gc.conectado
+            ? <button className="pd-pill" onClick={desconectaCal} disabled={gc.cargando}>Desconectar</button>
+            : <button className="pd-pill" onClick={conectaCal} disabled={gc.cargando || !gcalConfigurado()}>{gc.cargando ? "Conectando…" : "Conectar"}</button>}
+        </div>
+        {!gc.conectado && !gcalConfigurado() && <p className="pd-cal-msg">Falta el Client ID de Google en <code>src/gcalConfig.js</code>.</p>}
+        {gc.aviso && <p className="pd-cal-msg" role="status">{gc.aviso}</p>}
+        {gc.conectado && gc.abierto && (
+          <div className="pd-cal-body">
+            <div className="pd-seg pd-seg-mini" role="tablist" aria-label="Periodo">
+              {[["hoy", "Hoy"], ["semana", "Semana"]].map(([v, t]) => <button key={v} role="tab" aria-selected={gc.vista === v} className={gc.vista === v ? "on" : ""} onClick={() => cargaEventos(v, false)}>{t}</button>)}
+            </div>
+            {gc.cargando && !gc.eventos && <p className="pd-cal-msg">Cargando…</p>}
+            {gc.eventos && gc.eventos.length === 0 && <p className="pd-cal-msg">{gc.vista === "hoy" ? "No te quedan eventos hoy." : "No hay eventos en los próximos 7 días."}</p>}
+            {gc.eventos && gc.eventos.slice(0, 8).map((e) => (
+              <div key={e.id} className="pd-ev"><span className="pd-ev-hora">{gc.vista === "semana" ? `${e.ini.toLocaleDateString("es-MX", { weekday: "short", day: "numeric" })} · ` : ""}{horaEvento(e)}</span><span className="pd-ev-tit">{e.titulo}</span></div>
+            ))}

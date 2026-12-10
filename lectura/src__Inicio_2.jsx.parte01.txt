@@ -1,0 +1,169 @@
+// ===================================================================
+// TDNight — INICIO (rediseño nativo iOS)
+// Pantalla principal sin scroll largo: cabecera fija (safe area + blur), tarjeta Hero con el siguiente paso,
+// bloque HOY estilo Apple Salud (medicamentos y comidas pendientes que se marcan ahí mismo) y "Mi día en 3".
+// La cuadrícula de 12 accesos ya NO vive aquí: se repartió en Captura, Enfoque, Progreso y Ajustes (ver App.jsx).
+// Datos: usa las mismas llaves de siempre (unpaso_medications / unpaso_med_log / unpaso_meal_log / unpaso_meal_times),
+// así Salud y este bloque siempre muestran lo mismo.
+// Props: subtitle, current{task,step}, celebrate, completedToday, onDone, onShuffle, onGo(pestaña),
+//        onOpenSettings, meals{labels,defaults}
+// ===================================================================
+import { useState, useEffect } from "react";
+import { Sparkles, ChevronRight, Zap } from "lucide-react";
+import { HoyCard } from "./Dia3";
+import { loadLocal, saveLocal } from "./helpers";
+import { urgentesPendientes } from "./Pendientes";
+
+const MAX_ROWS = 3; // filas visibles en HOY; el resto se ve en Salud
+const pad = (n) => String(n).padStart(2, "0");
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+// Marca/desmarca leyendo SIEMPRE lo guardado en ese momento (no una copia vieja) y guarda en la misma llave que Salud.
+function toggleLog(key, today, id) {
+  const log = loadLocal(key, {}) || {};
+  const day = { ...(log[today] || {}) };
+  day[id] = !day[id];
+  const next = { ...log, [today]: day };
+  saveLocal(key, next);
+  return next;
+}
+
+function HoyBloque({ onGo, meals }) {
+  const [, setTick] = useState(0); // al cambiar de día (o pasar un minuto) se recalcula lo pendiente
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
+
+  const [meds] = useState(() => loadLocal("unpaso_medications", []) || []);
+  const [mealTimes] = useState(() => loadLocal("unpaso_meal_times", meals.defaults) || meals.defaults);
+  const [medLog, setMedLog] = useState(() => loadLocal("unpaso_med_log", {}) || {});
+  const [mealLog, setMealLog] = useState(() => loadLocal("unpaso_meal_log", {}) || {});
+  const [touched, setTouched] = useState(() => new Set()); // lo que marcaste aquí sigue visible (para poder deshacer)
+
+  const today = todayISO();
+  const rows = [
+    ...meds.map((m) => ({ key: `med-${m.id}`, kind: "med", id: m.id, label: m.name, time: m.time || "", done: !!(medLog[today] && medLog[today][m.id]) })),
+    ...Object.keys(meals.labels).map((k) => ({ key: `meal-${k}`, kind: "meal", id: k, label: meals.labels[k], time: mealTimes[k] || meals.defaults[k] || "", done: !!(mealLog[today] && mealLog[today][k]) })),
+  ].sort((a, b) => a.time.localeCompare(b.time));
+
+  const visible = rows.filter((r) => !r.done || touched.has(r.key));
+  const shown = visible.slice(0, MAX_ROWS);
+  const hidden = visible.length - shown.length;
+
+  const urgent = urgentesPendientes(); // pendientes (Universidad, Producción, Personal) que vencen en ≤ 3 días o ya vencieron
+
+  const toggle = (r) => {
+    setTouched((s) => new Set(s).add(r.key));
+    if (r.kind === "med") setMedLog(toggleLog("unpaso_med_log", today, r.id));
+    else setMealLog(toggleLog("unpaso_meal_log", today, r.id));
+  };
+
+  const allClear = shown.length === 0 && urgent.length === 0;
+
+  return (
+    <section>
+      <div className="ini-label-row">
+        <p className="ios-label">Hoy</p>
+        <button className="ini-more" onClick={() => onGo("salud")}>Salud <ChevronRight size={14} /></button>
+      </div>
+      <div className="ios-list ini-hoy">
+        {allClear && <p className="ini-allclear">Todo al día ✓</p>}
+        {shown.map((r) => (
+          <div key={r.key} className={`ini-hoy-row ${r.done ? "done" : ""}`}>
+            <button
+              className={`ini-circle ${r.done ? "on" : ""}`}
+              onClick={() => toggle(r)}
+              aria-label={r.done ? `Desmarcar ${r.label}` : `Marcar ${r.label}`}
+            >{r.done ? "✓" : ""}</button>
+            <button className="ini-hoy-text" onClick={() => onGo("salud")}>
+              <b>{r.label}</b>
+              <small>{r.kind === "med" ? "Medicamento" : "Comida"}{r.time ? ` · ${r.time}` : ""}</small>
+            </button>
+          </div>
+        ))}
+        {hidden > 0 && <button className="ini-hoy-more" onClick={() => onGo("salud")}>{hidden} más en Salud <ChevronRight size={14} /></button>}
+        {urgent.length > 0 && (
+          <button className="ini-hoy-row urgent" onClick={() => onGo("pendientes")}>
+            <Zap size={16} />
+            <span className="ini-urgent-text">{urgent[0].titulo} — {urgent[0].info.texto.toLowerCase()}{urgent.length > 1 ? ` (+${urgent.length - 1})` : ""}</span>
+            <ChevronRight size={16} className="ios-chev" />
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default function Inicio({ subtitle, current, celebrate, completedToday, onDone, onShuffle, onGo, onOpenSettings, meals }) {
+  return (
+    <>
+      <header className="ini-header">
+        <div className="ini-hd-text">
+          <h1 className="ini-title">🌙 Hola ✨</h1>
+          <p className="ini-sub">{subtitle}</p>
+        </div>
+        <div className="ini-hd-actions">
+          <button className="ini-pill" onClick={() => onGo("calma")}>Calma ♡</button>
+          <button className="ini-gear" onClick={onOpenSettings} aria-label="Ajustes">⚙️</button>
+        </div>
+      </header>
+
+      <div className="ini-body">
+        <div>
+          <section className="step-card">
+            {celebrate && (
+              <div className="celebrate-overlay" style={{ animation: "pop 0.3s ease" }}>
+                <Sparkles size={30} />
+                <span>¡Bien hecho!</span>
+              </div>
+            )}
+            <p className="step-eyebrow">{current.task}</p>
+            <p className="step-text">{current.step}</p>
+            <div className="step-actions">
+              <button className="btn-done" onClick={onDone}>✓ Hecho</button>
+              <button className="btn-shuffle" onClick={onShuffle} aria-label="Dame otro paso">🔀</button>
+            </div>
+          </section>
+          <p className="today-note">Pasos completados hoy: <b>{completedToday}</b> · cada uno cuenta</p>
+        </div>
+
+        <HoyBloque onGo={onGo} meals={meals} />
+
+        <HoyCard onGo={onGo} />
+      </div>
+    </>
+  );
+}
+
+export const INICIO_CSS = `
+        /* ---------- Inicio (iOS) ---------- */
+        .ini-header {
+          position: fixed; top: 0; left: 0; right: 0; z-index: 20; height: calc(env(safe-area-inset-top, 0px) + 80px);
+          display: flex; align-items: center; justify-content: space-between; gap: 12px;
+          padding: calc(env(safe-area-inset-top, 0px) + 8px) max(20px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left));
+          background: var(--bar-bg);
+          -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+          border-bottom: 0.5px solid var(--hairline);
+        }
+        .ini-hd-text { min-width: 0; }
+        .ini-title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); line-height: 1.2; }
+        .ini-sub { margin: 2px 0 0 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .ini-hd-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .ini-pill { height: 40px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(124,60,248,0.2); color: var(--accent-strong); font-size: 14px; font-weight: 600; cursor: pointer; }
+        .ini-gear { width: 40px; height: 40px; border-radius: 50%; border: 0.5px solid var(--hairline); background: var(--surface); font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+        .ini-pill:active, .ini-gear:active { opacity: 0.7; }
+
+        .ini-body { display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
+        .ini-body .hy-card { padding: 14px; gap: 8px; }
+
+        .step-card { background: var(--sage); border-radius: 20px; padding: 16px 18px; color: var(--cream); position: relative; overflow: hidden; flex-shrink: 0; }
+        .step-eyebrow { font-size: 12px; font-weight: 500; opacity: 0.8; margin: 0 0 4px 0; }
+        .step-text { font-size: 21px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 14px 0; }
+        .step-actions { display: flex; gap: 10px; }
+        .btn-done { flex: 1; min-height: 46px; background: var(--cream); color: var(--cream-ink); border: none; border-radius: 14px; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+        .btn-shuffle { min-width: 46px; min-height: 46px; background: rgba(244,241,234,0.18); color: var(--cream); border: none; border-radius: 14px; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .btn-done:active, .btn-shuffle:active { opacity: 0.8; }
+        .celebrate-overlay { position: absolute; inset: 0; background: var(--sage-dark); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; animation: fadeIn 0.2s ease; }
+        .celebrate-overlay span { font-size: 20px; font-weight: 700; }
+        .today-note { margin: 8px 0 0 0; font-size: 12px; color: var(--ink-soft); text-align: center; opacity: 0.85; }
+        .today-note b { color: var(--ink); font-weight: 600; }
+
+        .ini-label-row { display: flex; align-items: center; justify-content: space-between; }

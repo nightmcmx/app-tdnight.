@@ -1,0 +1,37 @@
+  if (raw && typeof raw === "object") return normalizarChats(raw);
+  const viejo = leer(K.chat, []);
+  if (Array.isArray(viejo) && tieneMensajeTuyo(viejo)) {
+    const id = idChatNuevo(); const msgs = mensajesGuardables(viejo);
+    return { activo: id, items: [{ id, titulo: tituloDeChat(msgs), creado: ahora, actualizado: ahora, msgs }] };
+  }
+  return { activo: null, items: [] };
+}
+// Pura: devuelve el MISMO objeto si no hay nada que cambiar (así no se escribe de más).
+// Recibe SIEMPRE los mensajes ya filtrados (mensajesGuardables): si un mensaje de crisis desaparece, desaparece también del historial,
+// y si la conversación se queda sin nada tuyo, se elimina por completo (no queda ni rastro).
+export function upsertChat(est, { id, msgs, ahora = Date.now() }) {
+  const ex = est.items.find((c) => c.id === id);
+  if (!tieneMensajeTuyo(msgs)) return ex ? quitarChat(est, id) : est;
+  const mismoContenido = ex && ex.msgs.length === msgs.length && ex.msgs.every((m, i) => m.id === msgs[i].id);
+  if (mismoContenido) return est.activo === id ? est : { ...est, activo: id }; // solo abrirla no la sube en la lista
+  const item = { id, titulo: tituloDeChat(msgs), creado: ex ? ex.creado : ahora, actualizado: ahora, msgs };
+  return { activo: id, items: ex ? est.items.map((c) => (c.id === id ? item : c)) : [item, ...est.items] };
+}
+export const activarChat = (est, id) => (est.activo === id ? est : { ...est, activo: id });
+export const quitarChat = (est, id) => ({ activo: est.activo === id ? null : est.activo, items: est.items.filter((c) => c.id !== id) });
+const recientes = (items) => [...items].sort((a, b) => b.actualizado - a.actualizado);
+// Une dos historiales (restaurar un respaldo NO borra las conversaciones que ya tenías): por id, gana la más reciente.
+export function fusionarChats(local, remoto) {
+  const a = normalizarChats(local), b = normalizarChats(remoto); const por = new Map();
+  [...a.items, ...b.items].forEach((c) => { const x = por.get(c.id); if (!x || c.actualizado > x.actualizado) por.set(c.id, c); });
+  const items = recientes([...por.values()]).slice(0, MAX_CHATS);
+  const activo = [a.activo, b.activo].find((id) => id && items.some((c) => c.id === id)) || null;
+  return { activo, items };
+}
+// Guarda (con tope de MAX_CHATS: se va la más vieja que no sea la abierta) y comprueba. { ok, error, estado }
+export function guardarChats(est) {
+  let items = recientes(est.items);
+  while (items.length > MAX_CHATS) { const i = [...items].reverse().findIndex((c) => c.id !== est.activo); if (i < 0) break; items.splice(items.length - 1 - i, 1); }
+  const estado = { activo: est.activo, items };
+  return { ...escribir(K.historial, estado), estado };
+}

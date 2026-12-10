@@ -1,0 +1,8 @@
+        .pd-seg button.on { background: var(--sage); color: var(--cream); font-weight: 600; }
+        .pd-fecha-row { display: flex; align-items: center; gap: 10px; }
+        .pd-fecha-row .pd-input { flex: 1; min-width: 0; }
+        .pd-link { background: none; border: none; color: var(--accent-strong); font-size: 13px; font-weight: 500; cursor: pointer; padding: 8px 2px; white-space: nowrap; }
+        .pd-avance { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--ink-soft); }
+        .pd-pill { background: rgba(124,60,248,0.2); color: var(--accent-strong); border: none; border-radius: 999px; min-height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .pd-borrar { width: 100%; margin-top: 20px; min-height: 46px; background: rgba(255,107,107,0.14); color: var(--coral); border: none; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; }
+`;

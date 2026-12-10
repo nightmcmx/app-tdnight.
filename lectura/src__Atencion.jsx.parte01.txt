@@ -1,0 +1,196 @@
+// ===================================================================
+// TDNight — PARA CLASES Y PLÁTICAS (v. 1.0)
+// Juegos y herramientas silenciosas, de una mano y con poca luz, pensadas para
+// usarlas MIENTRAS alguien habla: en lugar de competir con lo que oyes, te
+// ayudan a seguirlo. Autocontenido: usa solo React, lucide y notificaciones locales.
+// Todo se guarda en claves "tdnight_clase_*" (entran solas en el Respaldo).
+// App.jsx importa { ATENCION_GAMES, ATENCION_CATEGORY, ATENCION_CSS } y le pasa a cada
+// juego la función onSaveNote(titulo, texto) para guardar apuntes en Notas › Escuela.
+// ===================================================================
+import { useState, useEffect, useRef } from "react";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { Ear, NotebookPen, Anchor, HelpCircle, Brush, Grid3x3, Undo2, Trash2, Plus, X, MoonStar } from "lucide-react";
+
+// ---------- Helpers ----------
+function loadLocal(key, fallback) {
+  try { const raw = window.localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; }
+}
+function saveLocal(key, value) {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { console.error(`No se pudo guardar "${key}":`, e); }
+}
+function useStored(key, initial) {
+  const [v, setV] = useState(() => loadLocal(key, initial));
+  useEffect(() => { saveLocal(key, v); }, [key, v]);
+  return [v, setV];
+}
+const shuffle = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+const clock = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const ss = s % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
+};
+const hhmm = (ts) => new Date(ts).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+const mins = (ms) => Math.max(1, Math.round(ms / 60000));
+const dateLabel = () => new Date().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
+
+// Avisos programados (llegan aunque bloquees el teléfono). Ids 9010-9021 (Resumen) y 9030-9041 (Ancla).
+async function schedulePrompts(baseId, startedAt, everyMin, title, body, count = 12) {
+  try {
+    const perm = await LocalNotifications.requestPermissions();
+    if (perm.display !== "granted") return;
+    const notifications = [];
+    for (let k = 1; k <= count; k++) notifications.push({ id: baseId + k - 1, title, body, schedule: { at: new Date(startedAt + k * everyMin * 60000), allowWhileIdle: true } });
+    await LocalNotifications.schedule({ notifications });
+  } catch (e) { /* sin permiso o sin plugin: funciona igual dentro de la app */ }
+}
+async function cancelPrompts(baseId, count = 12) {
+  try { await LocalNotifications.cancel({ notifications: Array.from({ length: count }, (_, i) => ({ id: baseId + i })) }); } catch (e) { /* nada */ }
+}
+// Un aviso "toca" cada X minutos desde el inicio; si te pierdes varios, no se acumulan.
+const dueAt = (s) => s.startedAt + (s.handled + 1) * s.every * 60000;
+const advanceHandled = (s, now) => Math.max(s.handled + 1, Math.floor((now - s.startedAt) / (s.every * 60000)));
+
+function useTicker(active) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  return [now, setNow];
+}
+
+function SaveNoteButton({ onSaveNote, title, body }) {
+  const [done, setDone] = useState(false);
+  if (!onSaveNote) return null;
+  return (
+    <button className="cl-btn" disabled={done} onClick={() => { onSaveNote(title, body); setDone(true); }}>
+      {done ? "✅ Guardado en Notas › Escuela" : "Guardar en Notas (Escuela)"}
+    </button>
+  );
+}
+
+// Envoltura común: "modo discreto" (baja el brillo y los colores para no llamar la atención).
+function withClase(Inner) {
+  return function ClaseGame(props) {
+    const [dim, setDim] = useStored("tdnight_clase_dim", false);
+    return (
+      <div className={`clase-wrap ${dim ? "dim" : ""}`}>
+        <button className={`cl-dim ${dim ? "on" : ""}`} onClick={() => setDim(!dim)} aria-pressed={dim}>
+          <MoonStar size={14} /> Modo discreto {dim ? "activado" : ""}
+        </button>
+        <Inner {...props} />
+      </div>
+    );
+  };
+}
+
+// ===================================================================
+// 1) BINGO DE CLASE
+// ===================================================================
+const parseWords = (text) => {
+  const seen = new Set(); const out = [];
+  String(text || "").split(/[\n,;]+/).map((w) => w.trim()).filter(Boolean).forEach((w) => {
+    const k = w.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push(w.slice(0, 28)); }
+  });
+  return out;
+};
+function hasLine(size, words, marks) {
+  const on = (r, c) => !!marks[words[r * size + c]];
+  if (size === 2) return words.every((w) => marks[w]);
+  for (let i = 0; i < size; i++) {
+    let row = true; let col = true;
+    for (let j = 0; j < size; j++) { if (!on(i, j)) row = false; if (!on(j, i)) col = false; }
+    if (row || col) return true;
+  }
+  let d1 = true; let d2 = true;
+  for (let i = 0; i < size; i++) { if (!on(i, i)) d1 = false; if (!on(i, size - 1 - i)) d2 = false; }
+  return d1 || d2;
+}
+
+function BingoGame({ onSaveNote }) {
+  const [text, setText] = useStored("tdnight_clase_bingo_words", "");
+  const [stats, setStats] = useStored("tdnight_clase_bingo_stats", { games: 0, bingos: 0 });
+  const [game, setGame] = useState(null);
+  const [ended, setEnded] = useState(null);
+  const [now, setNow] = useTicker(!!game);
+  const parsed = parseWords(text);
+  const size = parsed.length >= 16 ? 4 : parsed.length >= 9 ? 3 : parsed.length >= 4 ? 2 : 0;
+
+  const start = () => {
+    if (!size) return;
+    const t = Date.now();
+    setGame({ size, words: shuffle(parsed).slice(0, size * size), marks: {}, startedAt: t, won: false });
+    setEnded(null); setNow(t);
+  };
+  const toggle = (w) => {
+    const marks = { ...game.marks };
+    if (marks[w]) delete marks[w]; else marks[w] = Date.now();
+    const won = hasLine(game.size, game.words, marks);
+    if (won && !game.won) setStats((s) => ({ ...s, bingos: s.bingos + 1 }));
+    setGame({ ...game, marks, won: game.won || won });
+  };
+  const finish = () => {
+    const heard = Object.entries(game.marks).map(([word, ts]) => ({ word, ts })).sort((a, b) => a.ts - b.ts);
+    setEnded({ minutes: mins(Date.now() - game.startedAt), heard, missed: game.words.filter((w) => !game.marks[w]), bingo: game.won, total: game.words.length });
+    setStats((s) => ({ ...s, games: s.games + 1 }));
+    setGame(null);
+  };
+
+  if (ended) {
+    const body = `Bingo de clase — ${dateLabel()} (${ended.minutes} min)\nPalabras escuchadas (${ended.heard.length}/${ended.total}):\n${ended.heard.map((h) => `• ${hhmm(h.ts)} — ${h.word}`).join("\n") || "(ninguna)"}\n\nNo salieron: ${ended.missed.join(", ") || "—"}`;
+    return (
+      <div className="game-stage">
+        <div className="game-result">
+          <b className="cl-big">{ended.bingo ? "¡Hiciste bingo! 🎉" : "Terminó la clase"}</b>
+          <p>Escuchaste <b>{ended.heard.length}</b> de {ended.total} palabras en {ended.minutes} min. Prestar atención a lo que sí dijeron ya es ganar.</p>
+          <SaveNoteButton onSaveNote={onSaveNote} title={`Bingo de clase ${dateLabel()}`} body={body} />
+          <button className="play-again-btn" onClick={() => setEnded(null)}>Otra clase</button>
+        </div>
+      </div>
+    );
+  }
+  if (game) {
+    const n = Object.keys(game.marks).length;
+    return (
+      <div className="game-stage">
+        <div className="game-score-row"><span>Tiempo <b>{clock(now - game.startedAt)}</b></span><span>Oídas <b>{n}/{game.words.length}</b></span></div>
+        {game.won && <div className="cl-banner good">¡BINGO! 🎉 Puedes seguir marcando.</div>}
+        <div className="cl-bingo" style={{ gridTemplateColumns: `repeat(${game.size}, 1fr)` }}>
+          {game.words.map((w) => (
+            <button key={w} className={`cl-bingo-cell ${game.marks[w] ? "on" : ""}`} onClick={() => toggle(w)}>{w}</button>
+          ))}
+        </div>
+        <p className="cl-hint">Toca una palabra cuando la oigas. Si te equivocas, tócala otra vez.</p>
+        <button className="cl-btn" onClick={finish}>Terminar</button>
+      </div>
+    );
+  }
+  return (
+    <div className="game-stage cl-form">
+      <p className="cl-hint">Antes de la clase escribe palabras que crees que van a decir (una por renglón o separadas por coma). Durante la clase, márcalas cuando las oigas.</p>
+      <textarea className="cl-input" rows={6} placeholder={"derivada\nexamen\nproyecto\n…"} value={text} onChange={(e) => setText(e.target.value)} />
+      <p className="cl-hint">{parsed.length} palabra{parsed.length === 1 ? "" : "s"} · {size ? `tarjeta de ${size}×${size}` : "necesitas al menos 4"} {parsed.length > size * size && size ? `(se eligen ${size * size} al azar)` : ""}</p>
+      <button className="play-again-btn" disabled={!size} style={{ opacity: size ? 1 : 0.4 }} onClick={start}>Empezar bingo</button>
+      <p className="cl-hint">Bingos hechos: {stats.bingos} · Clases jugadas: {stats.games}</p>
+    </div>
+  );
+}
+
+// ===================================================================
+// 2) CAZAMULETILLAS
+// ===================================================================
+function MuletillasGame({ onSaveNote }) {
+  const [list, setList] = useStored("tdnight_clase_muletillas", ["o sea", "este", "básicamente", "¿sí?"]);
+  const [input, setInput] = useState("");
+  const [run, setRun] = useState(null);
+  const [ended, setEnded] = useState(null);
+  const [now, setNow] = useTicker(!!run);
+
+  const add = () => {
+    const t = input.trim().slice(0, 24);

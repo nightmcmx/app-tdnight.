@@ -1,0 +1,145 @@
+// ===================================================================
+// TDNight — PENDIENTES (separado de Notas)
+// Tareas con categoría (Universidad, Producción Musical, Personal), fecha límite opcional, prioridad y completado, con filtro rápido.
+// DATOS: "tdnight_pendientes" → Respaldo.jsx lo incluye solo (prefijo tdnight_).
+// MIGRACIÓN / ESPEJO: lo que antes vivía en "unpaso_uni_tasks" (Universidad) y "unpaso_music_projects" (Producción) se importa aquí
+// la primera vez y, DESPUÉS, esas dos llaves se mantienen como espejo de lo que haces aquí. Es a propósito: los recordatorios de entrega
+// (scheduleAllNotifications), el Asistente y "Mi día en 3" siguen leyendo esas llaves, así nada se rompe ni se duplica.
+//  • Lo que cambie el Asistente en esas llaves (agregar, completar, deshacer) se refleja aquí al abrir Pendientes.
+//  • Personal no tiene espejo (solo vive aquí).
+// GOOGLE CALENDAR (opcional, ver gcal.js): conectar/desconectar, eventos de hoy y de la semana, y enviar al calendario los pendientes de
+// Universidad / Producción Musical que tengan fecha límite (evento de todo el día; el id del evento queda en `gcalId` para no duplicar).
+// Props: onBack(), categoriaInicial (null = Todas), onCambio() (para reprogramar avisos)
+// ===================================================================
+import { useState, useEffect, useRef } from "react";
+import { ArrowLeft, Plus } from "lucide-react";
+import { loadLocal, saveLocal } from "./helpers";
+import { gcalConfigurado, hayVinculo, conectar, desconectar, eventosProximos, horaEvento, enviarPendiente } from "./gcal";
+
+export const PENDIENTES_KEY = "tdnight_pendientes";
+const K_UNI = "unpaso_uni_tasks";
+const K_MUS = "unpaso_music_projects";
+export const CATEGORIAS = ["Universidad", "Producción Musical", "Personal"];
+export const PRIORIDADES = [{ id: "alta", label: "Alta" }, { id: "media", label: "Media" }, { id: "baja", label: "Baja" }];
+const PESO = { alta: 0, media: 1, baja: 2 };
+const esUni = (c) => c === "Universidad";
+const esMus = (c) => c === "Producción Musical";
+const elegibleCal = (i) => !!(i && (esUni(i.categoria) || esMus(i.categoria)) && i.fecha && !i.hecha); // lo que se puede mandar a Calendar
+
+// ---------- fechas ----------
+const pad = (n) => String(n).padStart(2, "0");
+export const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const diasEntre = (a, b) => Math.round((new Date(`${b}T00:00:00`) - new Date(`${a}T00:00:00`)) / 86400000);
+// { texto, urgente } — mismos textos y umbral (≤ 3 días) que el resto de la app
+export function fechaInfo(iso) {
+  if (!iso) return null;
+  const d = diasEntre(hoyISO(), iso);
+  if (d < 0) return { texto: `Venció hace ${-d} día${d === -1 ? "" : "s"}`, urgente: true };
+  if (d === 0) return { texto: "Vence hoy", urgente: true };
+  if (d <= 3) return { texto: `Vence en ${d} día${d === 1 ? "" : "s"}`, urgente: true };
+  return { texto: `Vence en ${d} días`, urgente: false };
+}
+const avanceTexto = (iso) => {
+  if (!iso) return "Aún no marcas avance"; const d = diasEntre(iso, hoyISO());
+  return d <= 0 ? "Avanzaste hoy" : d === 1 ? "Avanzaste ayer" : `Sin avance hace ${d} días`;
+};
+
+// ---------- almacén ----------
+const leer = (k, fb) => { const v = loadLocal(k, fb); return v == null ? fb : v; };
+const lista = (k) => { const v = leer(k, []); return Array.isArray(v) ? v : []; }; // si una llave estuviera dañada, se trata como vacía
+const valido = (i) => i && typeof i === "object" && typeof i.id === "string" && typeof i.titulo === "string" && CATEGORIAS.includes(i.categoria);
+const idP = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const idLegadoLibre = (lista) => { let id = Date.now(); while (lista.some((x) => x && x.id === id)) id++; return id; };
+const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export const ordenar = (a, b) => {
+  if (a.hecha !== b.hecha) return a.hecha ? 1 : -1;
+  if (a.fecha !== b.fecha) { if (!a.fecha) return 1; if (!b.fecha) return -1; return a.fecha.localeCompare(b.fecha); }
+  return (PESO[a.prioridad] ?? 1) - (PESO[b.prioridad] ?? 1) || (b.creado || 0) - (a.creado || 0);
+};
+
+// Trae lo que cambió en las llaves de Universidad/Producción (importa lo nuevo, refresca lo existente, quita lo que ya no existe).
+// Pura: no escribe nada. { items, cambio }
+export function sincronizar(items) {
+  const uni = lista(K_UNI), mus = lista(K_MUS);
+  const out = []; let cambio = false;
+  for (const i of items) {
+    if (esUni(i.categoria) && i.lid != null) {
+      const g = uni.find((x) => x && x.id === i.lid);
+      if (!g) { cambio = true; continue; } // ya no existe (p. ej. el Asistente deshizo la tarea)
+      const n = { ...i, titulo: g.title || i.titulo, fecha: g.dueDate || null, hecha: !!g.done, detalle: g.subject || undefined };
+      if (!igual(n, i)) cambio = true; out.push(n);
+    } else if (esMus(i.categoria) && i.lid != null) {
+      const g = mus.find((x) => x && x.id === i.lid);
+      if (!g) { cambio = true; continue; }
+      const n = { ...i, titulo: g.name || i.titulo, fecha: i.hecha ? i.fecha : g.deadline || null, avance: g.lastProgress || null };
+      if (!igual(n, i)) cambio = true; out.push(n);
+    } else out.push(i);
+  }
+  const tengo = (cat) => new Set(out.filter((i) => i.categoria === cat && i.lid != null).map((i) => i.lid));
+  const tu = tengo("Universidad"), tm = tengo("Producción Musical");
+  uni.forEach((g) => {
+    if (!g || g.id == null || tu.has(g.id)) return; cambio = true;
+    out.push({ id: `pu${g.id}`, titulo: String(g.title || "Tarea"), categoria: "Universidad", fecha: g.dueDate || null, prioridad: "media", hecha: !!g.done, creado: Number(g.id) || Date.now(), completado: g.done ? Number(g.id) || Date.now() : null, detalle: g.subject || undefined, lid: g.id });
+  });
+  mus.forEach((g) => {
+    if (!g || g.id == null || tm.has(g.id)) return; cambio = true;
+    out.push({ id: `pm${g.id}`, titulo: String(g.name || "Proyecto"), categoria: "Producción Musical", fecha: g.deadline || null, prioridad: "media", hecha: false, creado: Number(g.id) || Date.now(), completado: null, avance: g.lastProgress || null, lid: g.id });
+  });
+  return { items: out, cambio };
+}
+const base = () => { const raw = leer(PENDIENTES_KEY, []); return Array.isArray(raw) ? raw.filter(valido) : []; };
+// Lee (y migra la primera vez). Guarda solo si hubo algo que importar/limpiar.
+export function cargarPendientes() {
+  const { items, cambio } = sincronizar(base());
+  if (cambio) saveLocal(PENDIENTES_KEY, items);
+  return items;
+}
+export const migrarPendientes = () => { try { cargarPendientes(); } catch (e) { /* nunca debe tirar la app */ } };
+
+// Escribe la lista y refleja en las llaves de Universidad/Producción. Devuelve la lista final (con sus `lid`).
+export function persistir(antes, despues) {
+  const lids = (arr, cat) => new Set(arr.filter((i) => i.categoria === cat && i.lid != null).map((i) => i.lid));
+  const fin = despues.map((i) => ({ ...i }));
+  let u = lista(K_UNI), m = lista(K_MUS); const u0 = u, m0 = m;
+  const uAhora = lids(fin, "Universidad"), mAhora = lids(fin, "Producción Musical");
+  const uFuera = [...lids(antes, "Universidad")].filter((l) => !uAhora.has(l)), mFuera = [...lids(antes, "Producción Musical")].filter((l) => !mAhora.has(l));
+  u = u.filter((x) => !uFuera.includes(x.id)); m = m.filter((x) => !mFuera.includes(x.id));
+  fin.forEach((i) => {
+    if (esUni(i.categoria)) {
+      if (i.lid == null) i.lid = idLegadoLibre(u);
+      const ex = u.find((x) => x.id === i.lid);
+      const nuevo = { ...(ex || {}), id: i.lid, title: i.titulo, subject: i.detalle != null ? i.detalle : ex ? ex.subject || "" : "", dueDate: i.fecha || null, done: !!i.hecha };
+      u = ex ? u.map((x) => (x.id === i.lid ? nuevo : x)) : [nuevo, ...u];
+    } else if (esMus(i.categoria)) {
+      if (i.lid == null) i.lid = idLegadoLibre(m);
+      const ex = m.find((x) => x.id === i.lid);
+      const nuevo = { ...(ex || {}), id: i.lid, name: i.titulo, deadline: i.hecha ? null : i.fecha || null, lastProgress: i.avance || null }; // terminado = sin avisos de entrega
+      m = ex ? m.map((x) => (x.id === i.lid ? nuevo : x)) : [nuevo, ...m];
+    }
+  });
+  saveLocal(PENDIENTES_KEY, fin);
+  if (!igual(u, u0)) saveLocal(K_UNI, u);
+  if (!igual(m, m0)) saveLocal(K_MUS, m);
+  return fin;
+}
+
+// Para Progreso (subtítulo) e Inicio (fila urgente). Puras: leen y sincronizan en memoria, no escriben.
+export function resumenPendientes() {
+  const abiertos = sincronizar(base()).items.filter((i) => !i.hecha);
+  return { total: abiertos.length, urgentes: abiertos.filter((i) => { const f = fechaInfo(i.fecha); return f && f.urgente; }).length };
+}
+export function urgentesPendientes() {
+  return sincronizar(base()).items.filter((i) => !i.hecha && fechaInfo(i.fecha) && fechaInfo(i.fecha).urgente).sort(ordenar).map((i) => ({ ...i, info: fechaInfo(i.fecha) }));
+}
+
+// ---------- hoja para crear / editar ----------
+function Hoja({ inicial, categoriaPorDefecto, calendario, onGuardar, onBorrar, onAvance, onCerrar }) {
+  const [titulo, setTitulo] = useState(inicial ? inicial.titulo : "");
+  const [categoria, setCategoria] = useState(inicial ? inicial.categoria : categoriaPorDefecto || "Personal");
+  const [prioridad, setPrioridad] = useState(inicial ? inicial.prioridad : "media");
+  const [fecha, setFecha] = useState(inicial && inicial.fecha ? inicial.fecha : "");
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onCerrar]);
+  const puede = titulo.trim().length > 0;
+  const guardar = (enviar) => { if (puede) onGuardar({ titulo: titulo.trim().slice(0, 120), categoria, prioridad, fecha: fecha || null, enviar: enviar === true }); };
+  const puedeEnviar = calendario && calendario.conectado && puede && fecha && (esUni(categoria) || esMus(categoria));
+  return (

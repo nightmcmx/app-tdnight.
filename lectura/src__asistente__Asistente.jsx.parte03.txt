@@ -1,0 +1,17 @@
+        .asi-chatcount { background: rgba(124,60,248,0.2); color: var(--accent-strong); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; }
+        .asi-chatsel svg { color: var(--ink-soft); transition: transform 0.15s ease; flex-shrink: 0; }
+        .asi-chatsel svg.up { transform: rotate(180deg); }
+        .asi-new { height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 4px; background: var(--sage); color: #F4F1EA; border: none; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .asi-new:disabled, .asi-chatopen:disabled, .asi-chatdel:disabled { opacity: 0.45; cursor: default; }
+        .asi-panel-bg { position: absolute; inset: 0; z-index: 5; }
+        .asi-panel { position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: 52vh; overflow-y: auto; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.45); padding: 4px; -webkit-overflow-scrolling: touch; }
+        .asi-panel-vacio { margin: 0; padding: 14px; font-size: 13px; color: var(--ink-soft); text-align: center; }
+        .asi-chatrow { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+        .asi-chatrow.on { background: rgba(124,60,248,0.16); }
+        .asi-chatopen { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; background: none; border: none; color: var(--ink); text-align: left; padding: 9px 10px; cursor: pointer; }
+        .asi-chatopen b { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .asi-chatopen small { font-size: 11.5px; color: var(--ink-soft); }
+        .asi-chatdel { flex-shrink: 0; min-width: 44px; height: 40px; padding: 0 10px; background: none; border: none; border-radius: 10px; color: var(--ink-soft); font-size: 12.5px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .asi-chatdel.sure { background: rgba(255,107,107,0.16); color: var(--coral); }
+        .asi-home { text-align: left; }
+` + AJUSTES_CSS;

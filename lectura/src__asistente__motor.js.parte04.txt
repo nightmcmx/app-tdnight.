@@ -1,0 +1,114 @@
+    else if (p.falta === "cuenta") {
+      const cs = D.cuentas(); let id = valorDirecto || null;
+      if (!id) { const c = cs.find((x) => normaliza(x.name).split(" ").some((w) => w.length >= 4 && n.includes(w))) || (/\bmovilidad\b/.test(n) && cs.find((x) => x.type === "movilidad")) || (/\befectivo\b/.test(n) && cs[0]); id = c && c.id; }
+      if (!id) return false; s.cuenta = id;
+    } else if (p.falta === "texto") { if (valorDirecto || f.n < 1) return false; s.texto = (f.fecha.restOrig && p.intent === "tarea" ? f.fecha.restOrig : f.original).replace(QUITA_NOTA, "").trim(); if (p.intent === "tarea" && f.fecha.date) { s.fecha = f.fecha.date; s.cuando = etiquetaFecha(f.fecha.date, ahora()); } }
+    else if (p.falta === "dominio") { const d = valorDirecto || (f.has("musica") ? "musica" : f.has("uni") ? "uni" : /\b(plan|hoy)\b/.test(n) ? "hoy" : null); if (!d) return false; s.dominio = d; }
+    else if (p.falta === "hora") { if (!f.fecha.time && !f.fecha.date) return false; s.hora = f.fecha.time || s.hora; s.fecha = f.fecha.date || s.fecha; }
+    else if (p.falta === "animo") { const v = valorDirecto || valorAnimo(f); if (!v) return false; s.valor = v; }
+    else if (p.falta === "med") { const meds = D.medicamentos(); const m = valorDirecto ? meds.find((x) => x.id === valorDirecto) : meds.find((x) => normaliza(x.name).split(" ").some((w) => w.length >= 3 && n.includes(w))); if (!m) return false; s.id = m.id; }
+    else if (p.falta === "comida") return false;
+    st.pend = null; const g = f;
+    if (p.intent === "gasto") return EJ.gasto(g, s); if (p.intent === "ingreso") return EJ.ingreso(g, s);
+    if (p.intent === "nota" || p.intent === "captura") return EJ.nota(g, s, p.intent); if (p.intent === "tarea") return EJ.tarea(g, s);
+    if (p.intent === "recordar") return EJ.recordar(g, s); if (p.intent === "animo") return H.animo(g, s); if (p.intent === "medicamento") return H.medicamento(g, s);
+    return null;
+  }
+
+  // ---- Seguimientos con contexto (corregir monto, "y ayer…") ----
+  async function seguimiento(f) {
+    const reciente = st.ultimoMov && st.ultimoMov.key && st.turnos.length - st.ultimoMov.turno <= 3;
+    if (reciente && f.monto && f.n <= 6 && /^(no |ay |perdon |perdón )?(mejor|fueron|eran|fue|son|era|corrige|cambia|cambialo|en realidad|puse mal)/.test(f.norm)) {
+      const r = D.cambiarPorId(st.ultimoMov.key, st.ultimoMov.id, { amount: f.monto }); const bad = guardadoOk(r, "Corrección"); if (bad) return bad;
+      const key = st.ultimoMov.key, idm = st.ultimoMov.id, antes = r.antes; const id = regDeshacer("corrección", () => D.cambiarPorId(key, idm, { amount: antes.amount }));
+      return R(`Corregido: ahora son ${dinero(f.monto)}.`, [botonDeshacer(id)], { deshacer: id });
+    }
+    if (/^y (ayer|hoy|esta semana|este mes|la semana|el mes)\b/.test(f.norm) && st.ultimoPeriodo) return H.saldo(analiza(`cuánto he gastado ${f.norm.slice(2)}`, { now: ahora() }));
+    return null;
+  }
+
+  // ===================== CAPA 4: MODO EN LÍNEA (gratis) =====================
+  const botonesLocales = (f, texto) => {
+    const d = decide(f); const cand = (d.candidatos && d.candidatos.length ? d.candidatos.map((c) => c.id) : POR_DEFECTO).slice(0, 3);
+    return cand.map((id) => ({ label: ETQ[id], accion: { t: "intent", id, texto } }));
+  };
+  const tituloDe = (pedido) => { const t = String(pedido || "").replace(/\s+/g, " ").trim(); return cap(t.length > 60 ? t.slice(0, 57) + "…" : t); };
+  async function enviarEnLinea({ texto, tipo, contexto = "", nota = "", fuerte = true }, f) {
+    const on = env.online;
+    try {
+      const r = await on.ejecutar({ texto, tipo, contexto, historial: st.histOnline });
+      st.histOnline = [...st.histOnline, { rol: "u", texto: String(texto).slice(0, 600) }, { rol: "a", texto: r.texto.slice(0, 1200) }].slice(-6);
+      const botones = [{ label: "📝 Guardar como nota", accion: { t: "guardarNota", texto: r.texto, tipo, pedido: texto, fuentes: r.fuentes || [] } }];
+      return R(r.texto + (nota ? `\n\n${nota}` : ""), botones, { enLinea: true, fuentes: r.fuentes || [], meta: { proveedor: r.proveedor, modelo: r.modelo }, avisos: r.avisos || [] });
+    } catch (e) {
+      const msg = String((e && e.message) || "error desconocido");
+      if (e && e.tipo === "sin_red" && fuerte) {
+        const it = on.encolar({ texto, tipo }); if (it) return R("📴 Se cayó la conexión. Dejé tu pedido en cola y lo hago cuando vuelva el internet; te aviso con una notificación.", [{ label: "↩️ Quitar de la cola", accion: { t: "colaQuitar", id: it.id } }]);
+      }
+      env.toast && env.toast(false, `❌ ${msg}`);
+      const extra = e && (e.tipo === "sin_clave" || e.tipo === "clave_invalida") ? [{ label: "⚙️ Abrir Ajustes", abrir: "__ajustes" }] : [];
+      return R(`❌ ${msg}\nSigo en modo local por ahora.`, [...extra, ...botonesLocales(f || analiza(texto, ctxA()), texto)].slice(0, 3));
+    }
+  }
+  async function rutaEnLinea(f, texto) {
+    const on = env.online; if (!on) return null;
+    const cfg = on.cfg(); const tarea = clasificaTarea(texto, cfg.modo === "en_linea" ? { umbral: 3, todo: true } : {}); if (!tarea) return null;
+    const d = decide(f); if (!tarea.fuerte && d.tipo === "ok") return null; // las preguntas abiertas "débiles" solo van a IA si lo local no las entiende
+    if (cfg.modo === "local") return R("Estás en modo 📴 local, así que esto no sale del iPhone. ¿Lo hago en línea solo esta vez?", [{ label: "🌐 Sí, en línea esta vez", accion: { t: "onlineUnaVez", texto, tipo: tarea.tipo, fuerte: tarea.fuerte } }, ...botonesLocales(f, texto)].slice(0, 3));
+    if (!(await on.hayClaves())) { env.toast && env.toast(false, "❌ Falta una clave gratuita de IA (Ajustes ⚙️)"); return R("Para esto necesito una clave gratuita de IA (se saca en 2 minutos, sin tarjeta). Por ahora sigo en modo local.", [{ label: "⚙️ Abrir Ajustes", abrir: "__ajustes" }, ...botonesLocales(f, texto)].slice(0, 3)); }
+    if (!on.enLinea()) {
+      if (!tarea.fuerte) return null;
+      const it = on.encolar({ texto, tipo: tarea.tipo });
+      return it ? R("📴 Sin internet. Dejé tu pedido en cola; lo hago cuando vuelva la conexión (con la app abierta) y te aviso con una notificación.", [{ label: "↩️ Quitar de la cola", accion: { t: "colaQuitar", id: it.id } }]) : R("📴 Sin internet y no pude guardar el pedido en cola. Inténtalo cuando haya conexión.");
+    }
+    const cats = categoriasReferidas(normaliza(texto)); let nota = "";
+    if (cats.length) {
+      const c = construirContexto(cats, cfg, env.notas.lista(), ahora());
+      if (c.texto) {
+        st.pendOnline = { texto, tipo: tarea.tipo, contexto: c.texto, fuerte: tarea.fuerte };
+        return R(`Para responder mejor podría enviar esto a un proveedor gratuito (puede usar los datos para entrenar):\n• ${c.resumen.join("\n• ")}\n¿Lo envío?`, [{ label: "✅ Enviar con esto", accion: { t: "onlineEnviar", conContexto: true } }, { label: "Solo mi consulta", accion: { t: "onlineEnviar", conContexto: false } }, { label: "Cancelar", accion: { t: "onlineCancelar" } }]);
+      }
+      if (c.apagadas.length) nota = `(No envié tus ${c.apagadas.map((x) => CATEGORIAS.find((k) => k.id === x).nombre.toLowerCase()).join(", ")}: está desactivado en Ajustes.)`;
+    }
+    return enviarEnLinea({ texto, tipo: tarea.tipo, nota, fuerte: tarea.fuerte }, f);
+  }
+
+  // ===================== PUNTO DE ENTRADA: TEXTO =====================
+  async function responder(texto) {
+    const base = normaliza(texto);
+    if (!base) return R("");
+    // 1) Seguridad primero: respuestas fijas, sin interpretación ni LLM.
+    const crisis = detectaCrisis(base);
+    if (crisis) {
+      st.pend = null; const contactos = D.leer(D.K.calmaPlan, {}).contacts || [];
+      return R(crisis === "alta" ? TEXTO_ALTA : TEXTO_MEDIA, botonesCrisis(contactos), { crisis: true, abrirAuto: crisis === "alta" ? "calma" : undefined });
+    }
+    if (preguntaMedica(base)) return R(TEXTO_MEDICO, [{ label: "📝 Anotarlo para mi cita", accion: { t: "notaPsiq", texto } }, { label: "💊 Abrir Salud", abrir: "salud" }]);
+
+    const f = analiza(texto, ctxA());
+    let res = null;
+    // 1b) Mensaje compuesto de registros rápidos ("ya comí y ya me tomé la sertralina"): solo si CADA parte se entiende sola.
+    if (!st.pend && /\s(y|e)\s/.test(base)) {
+      const partes = String(texto).split(/\s+(?:y|e)\s+(?:ya\s+)?/i).map((x) => x.trim()).filter(Boolean);
+      const RAPIDAS = ["comida", "medicamento", "animo", "gasto", "ingreso"];
+      if (partes.length >= 2 && partes.length <= 3) {
+        const ds = partes.map((p) => { const ff = analiza(p, ctxA()); return { p, ff, d: decide(ff) }; });
+        if (ds.every((x) => x.d.tipo === "ok" && RAPIDAS.includes(x.d.id))) {
+          const rs = []; for (const x of ds) { const r = await H[x.d.id](x.ff); if (!r || !r.texto) continue; rs.push(r); if (st.pend) break; }
+          if (rs.length) {
+            const bots = rs.flatMap((r) => (r.deshacer ? [botonDeshacer(r.deshacer, true)] : (r.botones || []))).slice(0, 4);
+            st.turnos.push({ texto: String(texto).slice(0, 80), ts: Date.now() });
+            return R(rs.map((r) => r.texto).join("\n"), bots);
+          }
+        }
+      }
+    }
+    // 2) ¿Estaba esperando un dato?
+    if (st.pend) {
+      st.pend.turnos++;
+      const dec = decide(f); const cancela = /^(no|nel|nop|cancela|cancelar|olvidalo|mejor no|nada|dejalo|ya no)\b/.test(f.norm);
+      if (cancela) { st.pend = null; res = R(F.cancelado()); }
+      else if (st.pend.falta === "confirmar") { if (/^(si|sip|simon|dale|va|ok|okey|claro|adelante|confirmo|borralo|borra)\b/.test(f.norm)) { const p = st.pend; res = await borrarOk({ tipo: p.slots.tipo, id: p.slots.id, desc: "eso" }); } else st.pend = null; }
+      else {
+        const grande = dec.tipo === "ok" && dec.score >= 40 && st.pend.falta !== "texto";
+        const r = grande ? false : await rellenar(f);

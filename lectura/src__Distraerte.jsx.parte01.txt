@@ -1,0 +1,201 @@
+// ===================================================================
+// TDNight — MÁS JUEGOS PARA "PARA DISTRAERTE" (relax)
+// 2048, Serpiente neón, Buscaminas, Pop-it, Apaga las luces, Torre de bloques y Mandala.
+// Autocontenido (React + lucide). App.jsx importa { DISTRAE_GAMES, DISTRAE_CSS }.
+// La lógica "pura" (sin pantalla) está en __testing para poder probarla sola.
+// Récords: claves unpaso_best_<juego> (entran solas en el Respaldo). Usan la dificultad global.
+// ===================================================================
+import { useState, useEffect, useRef } from "react";
+import { LayoutGrid, Worm, Bomb, CircleDot, Lightbulb, Blocks, Flower2, Flag, Shovel, RotateCcw } from "lucide-react";
+
+// ---------- Helpers ----------
+function loadLocal(key, fallback) {
+  try { const raw = window.localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; }
+}
+function saveLocal(key, value) {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { console.error(`No se pudo guardar "${key}":`, e); }
+}
+const getDifficulty = () => { const n = Number(loadLocal("tdnight_game_difficulty", 0)); return n === 1 || n === 2 ? n : 0; };
+// Récord: lowerIsBetter=true para "menos movimientos / menos tiempo".
+function useBestScore(name, lowerIsBetter = false) {
+  const d = getDifficulty();
+  const key = d === 0 ? `unpaso_best_${name}` : `unpaso_best_${name}_d${d}`;
+  const [best, setBest] = useState(() => Number(loadLocal(key, 0)) || 0);
+  const report = (v) => {
+    if (!v && v !== 0) return false;
+    const better = best === 0 ? v > 0 : (lowerIsBetter ? v < best : v > best);
+    if (better) { setBest(v); saveLocal(key, v); }
+    return better;
+  };
+  return [best, report, d];
+}
+const randInt = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+function useSwipe(onDir, min = 24) {
+  const start = useRef(null);
+  return {
+    onPointerDown: (e) => { start.current = [e.clientX, e.clientY]; },
+    onPointerUp: (e) => {
+      if (!start.current) return;
+      const dx = e.clientX - start.current[0]; const dy = e.clientY - start.current[1];
+      start.current = null;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < min) return;
+      onDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "R" : "L") : (dy > 0 ? "D" : "U"));
+    },
+    onPointerCancel: () => { start.current = null; },
+  };
+}
+function useKeys(handler) {
+  const ref = useRef(handler);
+  ref.current = handler;
+  useEffect(() => {
+    const on = (e) => {
+      const m = { ArrowLeft: "L", ArrowRight: "R", ArrowUp: "U", ArrowDown: "D" }[e.key];
+      if (m) { e.preventDefault(); ref.current(m); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+}
+function DPad({ onDir }) {
+  return (
+    <div className="dz-dpad">
+      <button aria-label="Arriba" onClick={() => onDir("U")}>▲</button>
+      <button aria-label="Izquierda" onClick={() => onDir("L")}>◀</button>
+      <button aria-label="Abajo" onClick={() => onDir("D")}>▼</button>
+      <button aria-label="Derecha" onClick={() => onDir("R")}>▶</button>
+    </div>
+  );
+}
+
+// ===================================================================
+// LÓGICA PURA (se prueba sola)
+// ===================================================================
+// ---- 2048 ----
+const N48 = 4;
+function slide48(line) {
+  const nums = line.filter(Boolean); const out = []; let gained = 0;
+  for (let i = 0; i < nums.length; i++) {
+    if (nums[i] === nums[i + 1]) { out.push(nums[i] * 2); gained += nums[i] * 2; i++; } else out.push(nums[i]);
+  }
+  while (out.length < N48) out.push(0);
+  return { line: out, gained };
+}
+function move48(board, dir) {
+  const nb = board.slice(); let moved = false; let gained = 0;
+  for (let i = 0; i < N48; i++) {
+    const idx = [0, 1, 2, 3].map((j) => (dir === "L" || dir === "R" ? i * N48 + j : j * N48 + i));
+    const ord = dir === "R" || dir === "D" ? idx.slice().reverse() : idx;
+    const r = slide48(ord.map((k) => board[k]));
+    gained += r.gained;
+    ord.forEach((k, j) => { if (nb[k] !== r.line[j]) moved = true; nb[k] = r.line[j]; });
+  }
+  return { board: nb, gained, moved };
+}
+const canMove48 = (b) => ["L", "R", "U", "D"].some((d) => move48(b, d).moved);
+function addTile48(b, rnd = Math.random) {
+  const empty = b.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+  if (!empty.length) return b;
+  const nb = b.slice(); nb[empty[Math.floor(rnd() * empty.length)]] = rnd() < 0.9 ? 2 : 4;
+  return nb;
+}
+// ---- Serpiente ----
+const NS = 15;
+function placeFood(snake, rnd = Math.random) {
+  const taken = new Set(snake.map((p) => p.y * NS + p.x));
+  const free = []; for (let i = 0; i < NS * NS; i++) if (!taken.has(i)) free.push(i);
+  if (!free.length) return null;
+  const k = free[Math.floor(rnd() * free.length)];
+  return { x: k % NS, y: Math.floor(k / NS) };
+}
+const VEC = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+const OPP = { U: "D", D: "U", L: "R", R: "L" };
+function stepSnake(s, rnd = Math.random) {
+  const [dx, dy] = VEC[s.dir];
+  const head = { x: (s.snake[0].x + dx + NS) % NS, y: (s.snake[0].y + dy + NS) % NS };
+  const eats = s.food && head.x === s.food.x && head.y === s.food.y;
+  const body = eats ? s.snake : s.snake.slice(0, -1); // la cola se mueve si no come
+  if (body.some((p) => p.x === head.x && p.y === head.y)) return { ...s, alive: false };
+  const snake = [head, ...body];
+  return { ...s, snake, food: eats ? placeFood(snake, rnd) : s.food, score: s.score + (eats ? 1 : 0), alive: true };
+}
+// ---- Buscaminas ----
+function buildMines(size, mines, safeIdx, rnd = Math.random) {
+  const banned = new Set([safeIdx]);
+  const r0 = Math.floor(safeIdx / size); const c0 = safeIdx % size;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const r = r0 + dr; const c = c0 + dc; if (r >= 0 && r < size && c >= 0 && c < size) banned.add(r * size + c); }
+  const pool = []; for (let i = 0; i < size * size; i++) if (!banned.has(i)) pool.push(i);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const set = new Set(pool.slice(0, mines));
+  const cells = Array.from({ length: size * size }, (_, i) => ({ mine: set.has(i), open: false, flag: false, n: 0 }));
+  cells.forEach((c, i) => {
+    const r = Math.floor(i / size); const col = i % size; let n = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr; const cc = col + dc; if ((dr || dc) && rr >= 0 && rr < size && cc >= 0 && cc < size && set.has(rr * size + cc)) n++; }
+    c.n = n;
+  });
+  return cells;
+}
+function floodOpen(cells, size, idx) {
+  const out = cells.map((c) => ({ ...c })); const stack = [idx];
+  while (stack.length) {
+    const i = stack.pop(); const c = out[i];
+    if (c.open || c.flag) continue;
+    c.open = true;
+    if (c.n === 0 && !c.mine) {
+      const r = Math.floor(i / size); const col = i % size;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr; const cc = col + dc; if ((dr || dc) && rr >= 0 && rr < size && cc >= 0 && cc < size) stack.push(rr * size + cc); }
+    }
+  }
+  return out;
+}
+const minesWon = (cells) => cells.every((c) => c.mine || c.open);
+// ---- Apaga las luces ----
+const NL = 5;
+function pressLights(grid, i) {
+  const g = grid.slice(); const r = Math.floor(i / NL); const c = i % NL;
+  [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => { const rr = r + dr; const cc = c + dc; if (rr >= 0 && rr < NL && cc >= 0 && cc < NL) g[rr * NL + cc] = !g[rr * NL + cc]; });
+  return g;
+}
+function scrambleLights(k, rnd = Math.random) {
+  for (;;) {
+    let g = Array(NL * NL).fill(false); const pressed = new Set();
+    while (pressed.size < k) pressed.add(Math.floor(rnd() * NL * NL));
+    pressed.forEach((i) => { g = pressLights(g, i); });
+    if (g.some(Boolean)) return { grid: g, solution: [...pressed] };
+  }
+}
+// ---- Torre ----
+function dropBlock(prev, cur) {
+  const left = Math.max(prev.x, cur.x); const right = Math.min(prev.x + prev.w, cur.x + cur.w);
+  const overlap = right - left;
+  if (overlap <= 0) return { ok: false };
+  if (Math.abs(cur.x - prev.x) < 4) return { ok: true, perfect: true, block: { x: prev.x, w: prev.w } };
+  return { ok: true, perfect: false, block: { x: left, w: overlap } };
+}
+// ---- Mandala ----
+const MANDALA_RINGS = [8, 16, 24, 32, 48];
+function mirrorIdx(i, n, sym) { const out = []; for (let k = 0; k < sym; k++) out.push((i + Math.round((k * n) / sym)) % n); return out; }
+function sectorPath(cx, cy, r1, r2, a1, a2) {
+  const p = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const [x1, y1] = p(r2, a1); const [x2, y2] = p(r2, a2); const [x3, y3] = p(r1, a2); const [x4, y4] = p(r1, a1);
+  return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r2} ${r2} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L${x3.toFixed(2)} ${y3.toFixed(2)} A${r1} ${r1} 0 0 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
+}
+export const __testing = { slide48, move48, canMove48, addTile48, placeFood, stepSnake, buildMines, floodOpen, minesWon, pressLights, scrambleLights, dropBlock, mirrorIdx, sectorPath, NS, NL, MANDALA_RINGS };
+
+// ===================================================================
+// 1) 2048
+// ===================================================================
+const fresh48 = () => addTile48(addTile48(Array(16).fill(0)));
+function Game2048() {
+  const [state, setState] = useState(() => ({ board: fresh48(), score: 0, over: false, won: false, keepGoing: false }));
+  const [best, report] = useBestScore("dosmil");
+  const doMove = (dir) => {
+    setState((s) => {
+      if (s.over) return s;
+      const r = move48(s.board, dir);
+      if (!r.moved) return s;
+      const board = addTile48(r.board);
+      const score = s.score + r.gained;
+      const reached = board.some((v) => v >= 2048);
+      return { ...s, board, score, won: s.won || (reached && !s.keepGoing), over: !canMove48(board) };
+    });
+  };

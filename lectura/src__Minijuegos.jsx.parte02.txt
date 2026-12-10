@@ -1,0 +1,259 @@
+          <div className="game-score-row"><span>Aciertos <b>{score}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="timer-track"><div className="timer-fill" style={{ width: `${timeLeft}%` }} /></div>
+          <div className="attn-grid">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <button key={i} className="attn-cell" onClick={() => handleTap(i)}>{i === oddIndex ? oddChar : baseChar}</button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Encontraste <b>{best}</b> a tiempo. Cada ronda entrena tu atención.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MathGame() {
+  const d = getDifficulty();
+  const [a, setA] = useState(0);
+  const [b, setB] = useState(0);
+  const [op, setOp] = useState("+");
+  const [choices, setChoices] = useState([0, 0]);
+  const [correctIdx, setCorrectIdx] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [best, setBest] = useBest("claridad", 0);
+  const [status, setStatus] = useState("playing");
+
+  const newRound = () => {
+    const o = pickRandom(["+", "-", "×"]);
+    const skill = Math.min(Math.floor((best || 0) / 5), 6);
+    const range = Math.min(12 + d * 10 + streak * 2 + skill * 2, 60 + d * 20);
+    let x = randInt(1, range), y = randInt(1, range);
+    if (o === "-" && y > x) [x, y] = [y, x];
+    const correct = o === "+" ? x + y : o === "-" ? x - y : x * y;
+    let wrong = correct + (Math.random() < 0.5 ? 1 : -1) * randInt(1, Math.max(1, 3 - d));
+    if (wrong === correct) wrong += 2;
+    const pos = Math.random() < 0.5 ? 0 : 1;
+    setA(x); setB(y); setOp(o);
+    setChoices(pos === 0 ? [correct, wrong] : [wrong, correct]);
+    setCorrectIdx(pos);
+  };
+
+  useEffect(() => { newRound(); }, []);
+
+  const handleTap = (idx) => {
+    if (status !== "playing") return;
+    if (idx === correctIdx) { setStreak((s) => s + 1); newRound(); }
+    else { setBest((bb) => Math.max(bb, streak)); setStatus("ended"); }
+  };
+
+  const restart = () => { setStreak(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Cuenta clara</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Resuelve sin apurarte, a tu ritmo.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Racha <b>{streak}</b></span><span>Mejor <b>{best}</b></span></div>
+          <p className="math-question">{a} {op} {b} = ?</p>
+          <div className="math-choices">
+            {choices.map((c, i) => <button key={i} className="choice-btn" onClick={() => handleTap(i)}>{c}</button>)}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Tu racha fue de <b>{best}</b>. La claridad mental también se entrena de a poco.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PairsGame() {
+  const d = getDifficulty();
+  const [bestMoves, setBestMoves] = useBest("parejas", null);
+  const [level, setLevel] = useState(() => {
+    if (bestMoves === null) return 0;
+    if (bestMoves <= 10) return 2;
+    if (bestMoves <= 14) return 1;
+    return 0;
+  });
+
+  const pairsCount = () => Math.min(6 + level + d, 12);
+
+  const buildDeck = () => {
+    const n = pairsCount();
+    const chosen = shuffleArray(EMOJI_SET).slice(0, n);
+    return shuffleArray([...chosen, ...chosen]).map((symbol, i) => ({ id: i, symbol, matched: false }));
+  };
+
+  const [cards, setCards] = useState(buildDeck);
+  const [flipped, setFlipped] = useState([]);
+  const [moves, setMoves] = useState(0);
+  const [status, setStatus] = useState("playing");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (cards.length > 0 && cards.every((c) => c.matched) && status === "playing") {
+      setBestMoves((b) => (b === null ? moves : Math.min(b, moves)));
+      setLevel((l) => Math.min(l + 1, 2));
+      setStatus("ended");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards]);
+
+  const handleTap = (idx) => {
+    if (busy || cards[idx].matched || flipped.includes(idx) || flipped.length === 2) return;
+    const next = [...flipped, idx];
+    setFlipped(next);
+    if (next.length === 2) {
+      setMoves((m) => m + 1);
+      const [i1, i2] = next;
+      if (cards[i1].symbol === cards[i2].symbol) {
+        setBusy(true);
+        setTimeout(() => {
+          setCards((cs) => cs.map((c, i) => (i === i1 || i === i2 ? { ...c, matched: true } : c)));
+          setFlipped([]);
+          setBusy(false);
+        }, 350);
+      } else {
+        setBusy(true);
+        setTimeout(() => { setFlipped([]); setBusy(false); }, Math.max(350, 700 - d * 150));
+      }
+    }
+  };
+
+  const restart = () => { setCards(buildDeck()); setFlipped([]); setMoves(0); setStatus("playing"); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Memoria de parejas</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Encuentra las parejas iguales.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Movimientos <b>{moves}</b></span><span>Mejor <b>{bestMoves ?? "—"}</b></span></div>
+          <div className="pairs-grid">
+            {cards.map((c, i) => (
+              <button
+                key={c.id}
+                className={`pair-card ${c.matched || flipped.includes(i) ? "flipped" : ""}`}
+                onClick={() => handleTap(i)}
+              >
+                {(c.matched || flipped.includes(i)) ? c.symbol : ""}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Completaste el tablero en <b>{moves}</b> movimientos.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WordGame() {
+  const d = getDifficulty();
+  const [best, setBest] = useBest("palabra", 0);
+  const [streak, setStreak] = useState(0);
+
+  const buildRound = (currentStreak) => {
+    const skill = Math.min(Math.floor((best || 0) / 3), 6);
+    const maxLen = Math.min(5 + d * 2 + (currentStreak || 0) + skill, 14);
+    const pool = WORD_BANK.filter((w) => w.length <= maxLen);
+    const word = pickRandom(pool.length > 0 ? pool : WORD_BANK);
+    const letters = shuffleArray(word.split("")).map((ch, i) => ({ id: i, ch, used: false }));
+    return { word, letters };
+  };
+
+  const [round, setRound] = useState(() => buildRound(0));
+  const [userSeq, setUserSeq] = useState([]);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [status, setStatus] = useState("playing");
+
+  const handleLetter = (id) => {
+    if (status !== "playing") return;
+    const letter = round.letters.find((l) => l.id === id);
+    if (!letter || letter.used) return;
+    const nextLetters = round.letters.map((l) => (l.id === id ? { ...l, used: true } : l));
+    const nextSeq = [...userSeq, letter.ch];
+    setRound({ ...round, letters: nextLetters });
+    setUserSeq(nextSeq);
+    if (nextSeq.length === round.word.length) {
+      if (nextSeq.join("") === round.word) {
+        setStreak((s) => s + 1);
+        setWrongCount(0);
+        setTimeout(() => { setRound(buildRound(streak + 1)); setUserSeq([]); }, 500);
+      } else {
+        const nw = wrongCount + 1;
+        setWrongCount(nw);
+        if (nw >= (d >= 2 ? 2 : 3)) {
+          setBest((b) => Math.max(b, streak));
+          setStatus("ended");
+        } else {
+          setTimeout(() => {
+            setRound((r) => ({ ...r, letters: r.letters.map((l) => ({ ...l, used: false })) }));
+            setUserSeq([]);
+          }, 700);
+        }
+      }
+    }
+  };
+
+  const restart = () => { setRound(buildRound(0)); setUserSeq([]); setStreak(0); setWrongCount(0); setStatus("playing"); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Palabra escondida</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Ordena las letras para formar la palabra.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Racha <b>{streak}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="word-slots">
+            {round.word.split("").map((_, i) => (
+              <div key={i} className="word-slot">{userSeq[i] || ""}</div>
+            ))}
+          </div>
+          <div className="letter-row">
+            {round.letters.map((l) => (
+              <button key={l.id} className="letter-tile" disabled={l.used} onClick={() => handleLetter(l.id)}>
+                {l.ch}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Formaste <b>{best}</b> palabras seguidas. La palabra era <b>{round.word}</b>.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FlashNumberGame() {
+  const d = getDifficulty();
+  const [number, setNumber] = useState(0);
+  const [choices, setChoices] = useState([0, 0, 0]);
+  const [correctIdx, setCorrectIdx] = useState(0);
+  const [phase, setPhase] = useState("showing");
+  const [streak, setStreak] = useState(0);
+  const [best, setBest] = useBest("flash", 0);
+  const [status, setStatus] = useState("playing");
+
+  const round = async () => {
+    const skill = Math.min(Math.floor((best || 0) / 4), 4);
+    const digits = Math.min(3 + d + Math.floor(streak / 3) + Math.floor(skill / 2), 8);
+    const lo = Math.pow(10, digits - 1);

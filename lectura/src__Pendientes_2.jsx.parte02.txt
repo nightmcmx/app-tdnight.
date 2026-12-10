@@ -1,0 +1,138 @@
+        <input className="pd-input" placeholder="¿Qué tienes pendiente?" value={titulo} maxLength={120} autoFocus onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") guardar(); }} aria-label="Título del pendiente" />
+        <p className="ios-label pd-lab">Categoría</p>
+        <div className="pd-seg" role="radiogroup" aria-label="Categoría">
+          {CATEGORIAS.map((c) => <button key={c} role="radio" aria-checked={categoria === c} className={categoria === c ? "on" : ""} onClick={() => setCategoria(c)}>{c}</button>)}
+        </div>
+        <p className="ios-label pd-lab">Prioridad</p>
+        <div className="pd-seg" role="radiogroup" aria-label="Prioridad">
+          {PRIORIDADES.map((p) => <button key={p.id} role="radio" aria-checked={prioridad === p.id} className={`${prioridad === p.id ? "on" : ""} prio-${p.id}`} onClick={() => setPrioridad(p.id)}>{p.label}</button>)}
+        </div>
+        <p className="ios-label pd-lab">Fecha límite (opcional)</p>
+        <div className="pd-fecha-row">
+          <input className="pd-input" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha límite" />
+          {fecha && <button className="pd-link" onClick={() => setFecha("")}>Quitar fecha</button>}
+        </div>
+        {inicial && esMus(inicial.categoria) && categoria === inicial.categoria && !inicial.hecha && (
+          <div className="pd-avance"><span>{avanceTexto(inicial.avance)}</span><button className="pd-pill" onClick={onAvance}>Marcar avance hoy</button></div>
+        )}
+        {inicial && <button className="pd-borrar" onClick={onBorrar}>Eliminar pendiente</button>}
+      </div>
+    </div>
+  );
+}
+
+export default function Pendientes({ onBack, categoriaInicial = null, onCambio }) {
+  const [items, setItems] = useState(() => cargarPendientes());
+  const ref = useRef(items); ref.current = items;
+  const [filtro, setFiltro] = useState(categoriaInicial);
+  const [hoja, setHoja] = useState(null); // null | { id: string | null }
+  const [verHechos, setVerHechos] = useState(false);
+
+  const aplica = (sig) => { const fin = persistir(ref.current, sig); ref.current = fin; setItems(fin); if (onCambio) onCambio(); };
+  const crear = (d) => aplica([{ id: idP(), ...d, hecha: false, creado: Date.now(), completado: null }, ...ref.current]);
+  const cambia = (id, parche) => aplica(ref.current.map((i) => {
+    if (i.id !== id) return i;
+    const n = { ...i, ...parche };
+    if (parche.categoria && parche.categoria !== i.categoria) { delete n.lid; delete n.avance; delete n.detalle; } // cambia de categoría: el espejo anterior se retira
+    return n;
+  }));
+  const alterna = (id) => { const i = ref.current.find((x) => x.id === id); if (i) cambia(id, { hecha: !i.hecha, completado: i.hecha ? null : Date.now() }); };
+  const borra = (id) => aplica(ref.current.filter((i) => i.id !== id));
+  const avance = (id) => cambia(id, { avance: hoyISO() });
+
+  const cuenta = (cat) => items.filter((i) => !i.hecha && (!cat || i.categoria === cat)).length;
+  const visibles = items.filter((i) => !filtro || i.categoria === filtro).sort(ordenar);
+  const abiertos = visibles.filter((i) => !i.hecha), hechos = visibles.filter((i) => i.hecha);
+  const editando = hoja && hoja.id ? items.find((i) => i.id === hoja.id) : null;
+
+  const fila = (i) => {
+    const f = fechaInfo(i.fecha); const p = PRIORIDADES.find((x) => x.id === i.prioridad) || PRIORIDADES[1];
+    return (
+      <div key={i.id} className={`pd-row ${i.hecha ? "done" : ""}`}>
+        <button className={`pd-check ${i.hecha ? "on" : ""}`} onClick={() => alterna(i.id)} aria-label={i.hecha ? `Reabrir ${i.titulo}` : `Completar ${i.titulo}`}>{i.hecha ? "✓" : ""}</button>
+        <button className="pd-main" onClick={() => setHoja({ id: i.id })} aria-label={`Editar ${i.titulo}`}>
+          <b>{i.titulo}</b>
+          <span className="pd-meta">
+            <span className="pd-cat">{i.categoria}</span>
+            {f && !i.hecha && <span className={`pd-fecha ${f.urgente ? "urg" : ""}`}>{f.texto}</span>}
+            {!i.hecha && <span className={`pd-prio prio-${p.id}`}>● {p.label}</span>}
+            {i.detalle && <span className="pd-det">{i.detalle}</span>}
+          </span>
+        </button>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Atrás</button>
+      <div className="pd-head">
+        <div><p className="greeting" style={{ margin: 0 }}>Pendientes</p><p className="subline" style={{ margin: "2px 0 0" }}>{cuenta(null) === 0 ? "Todo al día ✓" : `${cuenta(null)} por hacer`}</p></div>
+        <button className="pd-new" onClick={() => setHoja({ id: null })} aria-label="Nuevo pendiente"><Plus size={16} /> Nuevo</button>
+      </div>
+
+      <div className="pd-chips" role="tablist" aria-label="Filtrar por categoría">
+        {[null, ...CATEGORIAS].map((c) => (
+          <button key={c || "todas"} role="tab" aria-selected={filtro === c} className={`pd-chip ${filtro === c ? "on" : ""}`} onClick={() => setFiltro(c)}>{c || "Todas"}<span>{cuenta(c)}</span></button>
+        ))}
+      </div>
+
+      {abiertos.length === 0 && <p className="pd-vacio">{filtro ? `No tienes pendientes en ${filtro}.` : "Aún no tienes pendientes. Toca “Nuevo” para empezar."}</p>}
+      {abiertos.length > 0 && <div className="ios-list pd-list">{abiertos.map(fila)}</div>}
+
+      {hechos.length > 0 && (
+        <>
+          <button className="pd-toggle" onClick={() => setVerHechos((v) => !v)} aria-expanded={verHechos}>{verHechos ? "Ocultar" : "Mostrar"} completados ({hechos.length})</button>
+          {verHechos && <div className="ios-list pd-list">{hechos.map(fila)}</div>}
+        </>
+      )}
+
+      {hoja && (
+        <Hoja
+          key={hoja.id || "nuevo"} inicial={editando} categoriaPorDefecto={filtro}
+          onCerrar={() => setHoja(null)}
+          onGuardar={(d) => { if (editando) cambia(editando.id, d); else crear(d); setHoja(null); }}
+          onBorrar={() => { borra(editando.id); setHoja(null); }}
+          onAvance={() => { avance(editando.id); setHoja(null); }}
+        />
+      )}
+    </>
+  );
+}
+
+export const PENDIENTES_CSS = `
+        /* ---------- Pendientes (iOS) ---------- */
+        .pd-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 4px 0 14px 0; flex-shrink: 0; }
+        .pd-new { height: 40px; padding: 0 14px; display: flex; align-items: center; gap: 4px; background: var(--sage); color: var(--cream); border: none; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+        .pd-new:active { opacity: 0.75; }
+        .pd-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; margin: 0 -2px; flex-shrink: 0; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        .pd-chips::-webkit-scrollbar { display: none; }
+        .pd-chip { flex-shrink: 0; min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 14px; background: var(--surface); color: var(--ink); border: none; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+        .pd-chip span { font-size: 11.5px; color: var(--ink-soft); }
+        .pd-chip.on { background: var(--sage); color: var(--cream); }
+        .pd-chip.on span { color: var(--cream); opacity: 0.85; }
+        .pd-list { flex-shrink: 0; margin-bottom: 14px; }
+        .pd-row { display: flex; align-items: center; gap: 12px; padding: 4px 14px; position: relative; }
+        .pd-row + .pd-row::before { content: ""; position: absolute; top: 0; left: 54px; right: 0; height: 0.5px; background: var(--hairline); }
+        .pd-check { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--ink-soft); background: none; color: var(--cream); font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer; flex-shrink: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+        .pd-check.on { background: var(--sage); border-color: var(--sage); }
+        .pd-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; background: none; border: none; color: var(--ink); text-align: left; padding: 10px 0; cursor: pointer; }
+        .pd-main b { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+        .pd-row.done .pd-main b { text-decoration: line-through; opacity: 0.5; }
+        .pd-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--ink-soft); }
+        .pd-cat { color: var(--accent-strong); }
+        .pd-fecha.urg { color: var(--coral); font-weight: 600; }
+        .pd-prio.prio-alta { color: var(--coral); }
+        .pd-prio.prio-media { color: var(--accent-strong); }
+        .pd-prio.prio-baja { color: var(--ink-soft); }
+        .pd-vacio { margin: 18px 4px; font-size: 14px; color: var(--ink-soft); text-align: center; line-height: 1.5; }
+        .pd-toggle { align-self: flex-start; background: none; border: none; color: var(--accent-strong); font-size: 13.5px; font-weight: 500; padding: 8px 4px; min-height: 36px; cursor: pointer; margin-bottom: 4px; }
+
+        .pd-sheet .ios-sheet-top { gap: 8px; }
+        .pd-sheet .pd-cancel { color: var(--ink-soft); padding-left: 0; padding-right: 12px; }
+        .pd-input { width: 100%; background: var(--surface); border: none; border-radius: 12px; color: var(--ink); padding: 13px 14px; font-size: 16px; min-height: 44px; }
+        .pd-input:focus { outline: 2px solid var(--sage); outline-offset: 0; }
+        .page.dark .pd-input { color-scheme: dark; }
+        .pd-lab { margin: 16px 4px 8px; }
+        .pd-seg { display: flex; gap: 2px; background: var(--surface); border-radius: 12px; padding: 3px; }
+        .pd-seg button { flex: 1; min-height: 38px; padding: 4px 6px; background: none; border: none; border-radius: 9px; color: var(--ink); font-size: 13px; line-height: 1.15; cursor: pointer; }

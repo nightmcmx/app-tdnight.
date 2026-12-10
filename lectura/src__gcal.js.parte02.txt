@@ -1,0 +1,36 @@
+  return { id: e.id, titulo: e.summary || "(Sin título)", todoDia, ini, fin, enlace: e.htmlLink || "" };
+};
+// Eventos entre dos instantes (Date). Con caché de 5 min; `fresco` la ignora.
+export async function eventosEntre(desde, hasta, fresco = false) {
+  const k = `${desde.getTime()}|${hasta.getTime()}`; const c = cache.get(k);
+  if (!fresco && c && Date.now() - c.t < TTL) return c.datos;
+  const j = await api(`/calendars/primary/events?${new URLSearchParams({ timeMin: desde.toISOString(), timeMax: hasta.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "25" })}`);
+  const datos = (j.items || []).filter((e) => e.status !== "cancelled" && e.start).map(norm);
+  cache.set(k, { t: Date.now(), datos }); return datos;
+}
+// "hoy" = de ahora a las 23:59; "semana" = próximos 7 días
+export function eventosProximos(vista, fresco) {
+  const ahora = new Date(); const fin = new Date(ahora); if (vista === "semana") fin.setDate(fin.getDate() + 7); else fin.setHours(23, 59, 59, 999);
+  return eventosEntre(ahora, fin, fresco);
+}
+// Para Inicio: el siguiente evento de HOY con hora (los de todo el día se ignoran para no saturar). null si no hay.
+export async function proximoEventoHoy() {
+  if (!hayVinculo() || !gcalConfigurado()) return null;
+  const ev = await eventosProximos("hoy", false);
+  return ev.find((e) => !e.todoDia && e.fin > new Date()) || null;
+}
+export const horaEvento = (e) => (e.todoDia ? "Todo el día" : `${pad(e.ini.getHours())}:${pad(e.ini.getMinutes())}`);
+
+// Envía (o actualiza) un pendiente como evento de TODO EL DÍA en su fecha límite. Devuelve el id del evento.
+export async function enviarPendiente(p) {
+  if (!p || !p.fecha) throw err("Este pendiente no tiene fecha límite.", "SIN_FECHA");
+  const fin = new Date(`${p.fecha}T00:00:00`); fin.setDate(fin.getDate() + 1); // el final de un evento de día completo es exclusivo
+  const cuerpo = JSON.stringify({ summary: p.titulo, description: `${p.categoria} · desde TDNight`, start: { date: p.fecha }, end: { date: isoDia(fin) }, extendedProperties: { private: { tdnight: p.id } } });
+  let id;
+  if (p.gcalId) {
+    try { id = (await api(`/calendars/primary/events/${encodeURIComponent(p.gcalId)}`, { method: "PATCH", body: cuerpo })).id; }
+    catch (e) { if (e.codigo !== "NO_EXISTE") throw e; } // lo borraron en Calendar: se vuelve a crear
+  }
+  if (!id) id = (await api("/calendars/primary/events", { method: "POST", body: cuerpo })).id;
+  cache.clear(); return id;
+}

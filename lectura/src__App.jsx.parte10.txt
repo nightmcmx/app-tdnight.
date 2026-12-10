@@ -1,0 +1,156 @@
+        .audio-player { width: 100%; height: 36px; }
+
+        .empty-state { text-align: center; color: var(--ink-soft); font-size: 13px; margin-top: 40px; line-height: 1.6; }
+
+        /* Enfoque */
+        .focus-wrap { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+        .duration-chips { display: flex; gap: 8px; }
+        .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 16px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink-soft); }
+        .chip.active { background: var(--sage-dark); color: #F7F4EC; border-color: var(--sage-dark); }
+
+        .ring-wrap { position: relative; width: 190px; height: 190px; }
+        .companion { position: absolute; inset: 30px; border-radius: 50%; background: var(--mist); }
+        .companion.breathing { animation: breathe 3.2s ease-in-out infinite; }
+        @keyframes breathe { 0%, 100% { transform: scale(0.94); opacity: 0.75; } 50% { transform: scale(1.04); opacity: 1; } }
+
+        .time-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--ios-font); font-size: 32px; font-weight: 600; color: var(--ink); }
+
+        .focus-controls { display: flex; gap: 12px; }
+        .round-btn { width: 56px; height: 56px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .round-btn.primary { background: var(--sage); color: white; }
+        .round-btn.secondary { background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); }
+
+        .focus-caption { font-size: 13px; color: var(--ink-soft); text-align: center; max-width: 220px; }
+
+        /* Progreso */
+        .progress-hero { background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 20px; padding: 24px; text-align: center; margin-bottom: 18px; }
+        .progress-number { font-family: var(--ios-font); font-size: 42px; font-weight: 700; color: var(--accent-strong); }
+        .dot-row { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+        .dot.filled { background: var(--coral); }
+
+        .stat-row { display: flex; gap: 12px; }
+        .stat-card { flex: 1; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 20px; padding: 16px; }
+        .stat-value { font-family: var(--ios-font); font-size: 22px; font-weight: 600; }
+        .stat-label { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+
+        .affirm { margin-top: 20px; font-size: 13px; color: var(--ink-soft); text-align: center; line-height: 1.6; }
+        .build-tag { margin-top: 24px; font-size: 10.5px; color: var(--ink-soft); opacity: 0.5; text-align: center; }
+
+        /* Nav */
+        .task-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+        .task-card.done { opacity: 0.5; }
+        .task-card-head { display: flex; align-items: center; gap: 10px; }
+        .task-card-title { flex: 1; font-size: 14px; font-weight: 600; color: var(--ink); }
+        .task-delete-btn { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 2px; flex-shrink: 0; }
+        .task-check { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--line); background: var(--paper); display: flex; align-items: center; justify-content: center; color: white; cursor: pointer; flex-shrink: 0; padding: 0; }
+        .task-check.checked { background: var(--sage); border-color: var(--sage); }
+        .task-chip { display: inline-block; font-size: 11.5px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft); padding: 3px 10px; border-radius: 999px; align-self: flex-start; }
+        .task-chip.urgent { background: rgba(255,122,156,0.15); border-color: var(--coral); color: var(--coral); }
+        .task-progress-btn { align-self: flex-start; background: var(--sage); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: var(--ios-font); font-weight: 600; font-size: 12.5px; cursor: pointer; }
+        .meal-time-row { display: flex; align-items: center; gap: 10px; }
+
+        .navbar { display: flex; flex-shrink: 0; padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left)); background: var(--bar-bg); border-top: 0.5px solid var(--hairline); }
+        .nav-btn { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 49px; padding: 4px 0; cursor: pointer; color: var(--ink-soft); font-size: 10px; font-weight: 500; }
+        .nav-btn.active { color: var(--accent-strong); }
+
+        /* Tipografía nativa de iOS en TODA la app (va al final a propósito). Las pantallas internas aún declaran 'Fraunces'/'Sora'
+           (que ya no se descargan: la app funciona 100% sin conexión); esta regla las unifica sin editar cada archivo.
+           Se respeta el código/monoespaciado y cualquier elemento con font-family puesto en línea. */
+        .page, .page *:not(code):not(pre):not(kbd):not(samp):not([style*="font-family"]) { font-family: var(--ios-font) !important; }
+      `}</style>
+
+      <div className={`phone ${MAIN_TABS.includes(tab) ? "overlay-nav" : ""}`}>
+        <div className={`screen ${tab === "inicio" ? "has-hdr" : ""}`}>
+          {tab === "inicio" && (
+            <Inicio
+              subtitle={greeting.sub}
+              current={current}
+              celebrate={celebrate}
+              completedToday={completedToday}
+              onDone={markDone}
+              onShuffle={shuffleStep}
+              onGo={go}
+              onOpenSettings={() => setSettingsOpen(true)}
+              meals={{ labels: MEAL_LABELS, defaults: DEFAULT_MEAL_TIMES }}
+            />
+          )}
+
+          {tab === "minijuegos" && (
+            <>
+              <button className="game-back" onClick={() => (gameView === "menu" ? goBack() : setGameView("menu"))}>
+                <ArrowLeft size={15} /> {gameView === "menu" ? "Inicio" : "Minijuegos"}
+              </button>
+
+              {gameView === "menu" ? (
+                <>
+                  <p className="greeting">Minijuegos</p>
+                  <p className="subline">Ejercita tu cabeza unos minutos, sin presión.</p>
+                  <DifficultyPicker />
+                  {ALL_GAME_CATEGORIES.map((cat) => (
+                    <div key={cat.id}>
+                      <p className="game-cat-title">{cat.title}</p>
+                      <div className="game-menu-list">
+                        {ALL_GAMES.filter((g) => g.category === cat.id).map((g) => (
+                          <div key={g.id} className="game-card" onClick={() => setGameView(g.id)}>
+                            <div className="game-card-icon"><g.Icon size={19} /></div>
+                            <div>
+                              <div className="game-card-title">{g.title}</div>
+                              <div className="game-card-sub">{g.subtitle}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                activeGame && <activeGame.Component key={gameView} onSaveNote={saveClassNote} />
+              )}
+            </>
+          )}
+
+          {tab === "notas" && (
+            <>
+              <p className="greeting">Notas</p>
+              <p className="subline">Tus pendientes y tus notas, en un solo lugar.</p>
+
+              {(
+                !noteEditorOpen ? (
+                  <>
+                    <button className="new-note-btn" onClick={openNewNote}><Plus size={16} /> Nueva nota</button>
+
+
+                    <div className="notes-toolbar">
+                      <div className="search-box">
+                        <Search size={15} />
+                        <input
+                          className="search-input"
+                          placeholder="Buscar en tus notas…"
+                          value={noteSearch}
+                          onChange={(e) => setNoteSearch(e.target.value)}
+                        />
+                      </div>
+                      <button
+                        className="view-toggle-btn"
+                        onClick={() => setNoteViewMode((v) => (v === "grid" ? "lista" : "grid"))}
+                        aria-label={noteViewMode === "grid" ? "Ver en lista" : "Ver en cuadrícula"}
+                      >
+                        {noteViewMode === "grid" ? <List size={17} /> : <LayoutGrid size={17} />}
+                      </button>
+                    </div>
+
+                    {pendingDeleteId && (
+                      <div className="snackbar">
+                        <span>Nota eliminada</span>
+                        <button onClick={undoDeleteNote}><Undo2 size={14} /> Deshacer</button>
+                      </div>
+                    )}
+
+                    <div className="filter-row">
+                      <button className={`filter-chip ${noteFilter === "todas" ? "active" : ""}`} onClick={() => setNoteFilter("todas")}>Todas</button>
+                      <button className={`filter-chip ${noteFilter === "archivadas" ? "active" : ""}`} onClick={() => setNoteFilter("archivadas")}>Archivadas</button>
+                      <button className={`filter-chip ${noteFilter === "papelera" ? "active" : ""}`} onClick={() => setNoteFilter("papelera")}>Papelera</button>
+                      {uniqueLabels.map((l) => (
+                        <button key={l} className={`filter-chip ${noteFilter === l ? "active" : ""}`} onClick={() => setNoteFilter(l)}>{l}</button>
+                      ))}

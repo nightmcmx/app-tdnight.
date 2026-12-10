@@ -1,0 +1,211 @@
+import { useState, useEffect, useRef } from "react";
+import localforage from "localforage";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { VoiceRecorder } from "capacitor-voice-recorder";
+import { SpeechRecognition } from "@capacitor-community/speech-recognition";
+import { registerPlugin } from "@capacitor/core";
+import { GAMES, GAME_CATEGORIES, GAMES_CSS, DifficultyPicker } from "./Minijuegos";
+import { CalmaTab, CALMA_CSS } from "./Calma";
+import { FinanzasTab, FINANZAS_CSS } from "./Finanzas";
+import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
+import { RespaldoTab, RESPALDO_CSS, autoBackupIfDue } from "./Respaldo";
+import { syncNotes } from "./notesSync";
+import { syncAudios } from "./audioSync";
+import { CierreTab, CIERRE_CSS } from "./Cierre";
+import { LIST_TEMPLATES } from "./Plantillas";
+import { PausaTab, PAUSA_CSS } from "./Pausa";
+import { HOY_CSS } from "./Dia3";
+import Inicio, { INICIO_CSS } from "./Inicio";
+import { Tiles, ProgresoLista, AjustesSheet, IOS_CSS } from "./IosUI";
+import Pendientes, { PENDIENTES_CSS, migrarPendientes } from "./Pendientes";
+import { DISTRAE_GAMES, DISTRAE_CSS } from "./Distraerte";
+import { ATENCION_GAMES, ATENCION_CATEGORY, ATENCION_CSS } from "./Atencion";
+import { AsistenteTab, ASIST_CSS } from "./asistente/Asistente";
+import { iniciarSegundoPlano } from "./asistente/segundoPlano";
+
+// Juegos de "Para clases y pláticas" primero, luego los de siempre.
+const ALL_GAMES = [...ATENCION_GAMES, ...GAMES, ...DISTRAE_GAMES];
+const ALL_GAME_CATEGORIES = [ATENCION_CATEGORY, ...GAME_CATEGORIES];
+
+// Puente nativo hacia los widgets de iOS (ios/App/TDNightApp/WidgetBridgePlugin.swift).
+// Si la build no trae el lado nativo, las llamadas fallan en silencio (try/catch).
+const WidgetBridge = registerPlugin("WidgetBridge");
+
+// Resumen de las notas que se manda al widget (máx. 12, ancladas primero).
+function buildWidgetPayload(notes) {
+  const clean = (v) => String(v || "").replace(/\s+/g, " ").trim();
+  const live = notes.filter((n) => !n.trashedAt && !n.archived);
+  const list = [...live]
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || b.id) - (a.updatedAt || a.id))
+    .slice(0, 12)
+    .map((n) => ({
+      id: String(n.id),
+      title: clean(n.title).slice(0, 60),
+      body: clean(n.type === "checklist"
+        ? (n.items || []).map((it) => `${it.done ? "☑" : "☐"} ${it.text}`).join("  ")
+        : n.body).slice(0, 160),
+      color: n.color || "none",
+      pinned: !!n.pinned,
+      label: n.label || "",
+      updatedAt: n.updatedAt || n.id || 0,
+      checklist: n.type === "checklist",
+    }));
+  return { total: live.length, notes: list };
+}
+import {
+  Home, Mic, Timer as TimerIcon, Sparkles, Check, Play, Pause, RotateCcw,
+  Trash2, Send, Eye, Calculator, StickyNote, ArrowLeft, Plus,
+  Search, Hash, Palette, Tag, Pin, Archive, Type, LayoutGrid, Puzzle,
+  List, ListChecks, Undo2, AlertTriangle, Maximize2,
+  ChevronDown, ChevronUp, Rocket, Hand, Bot,
+} from "lucide-react";
+
+// Súbele este número cada vez que compiles una versión nueva —
+// te ayuda a confirmar en el celular que estás probando el build correcto.
+const APP_VERSION = "TDNight v. 1.0";
+
+// Pestañas principales (barra inferior). Todo lo demás son pantallas internas que regresan a la pestaña de donde saliste.
+const MAIN_TABS = ["inicio", "captura", "enfoque", "progreso"];
+
+// ---------- Helpers ----------
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const pickRandom = (arr) => arr[randInt(0, arr.length - 1)];
+const shuffleArray = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randInt(0, i);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+// ---------- Persistencia local (guardado en el propio teléfono) ----------
+const todayKey = () => localISO(new Date());
+
+function loadLocal(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+let lastSaveError = null;
+function saveLocal(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    lastSaveError = null;
+  } catch (e) {
+    lastSaveError = `${e?.name || "error"}${e?.message ? " — " + e.message : ""}`;
+    // Antes esto se tragaba el error por completo en silencio, lo cual
+    // hizo casi imposible encontrar el bug real de guardado de notas.
+    // Ahora al menos queda un rastro en la consola (útil si algún día se
+    // conecta Safari Web Inspector al iPhone para depurar algo así).
+    console.error(`No se pudo guardar "${key}" en localStorage:`, e);
+  }
+}
+
+// Limpia cualquier valor "undefined" (u otra cosa no serializable) antes de
+// guardar. Pasar todo por JSON.stringify/parse lo elimina de raíz, venga de
+// donde venga, sin tener que perseguir cada lugar del código que pudo
+// haberlo metido por error.
+function sanitizeForStorage(value) {
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch (e) {
+    return value;
+  }
+}
+
+function usePersistentNumber(key, initial) {
+  const [value, setValue] = useState(() => loadLocal(key, initial));
+  useEffect(() => { saveLocal(key, value); }, [value, key]);
+  return [value, setValue];
+}
+
+// ---------- Inicio: pasos ----------
+const STEP_POOL = [
+  { task: "Organizar el cuarto", step: "Levántate y recoge 3 cosas del piso. Nada más." },
+  { task: "Responder correos", step: "Abre el correo más reciente y contesta solo ese." },
+  { task: "Lavar los trastes", step: "Lava 5 platos. Los demás esperan." },
+  { task: "Tarea pendiente", step: "Abre el documento y escribe una sola oración." },
+  { task: "Hacer ejercicio", step: "Ponte los tenis. Eso es todo por ahora." },
+  { task: "Pagar recibos", step: "Busca un solo recibo y ábrelo." },
+  { task: "Llamar al doctor", step: "Guarda el número en tu teléfono. La llamada es después." },
+  { task: "Limpiar la cocina", step: "Guarda 3 cosas en su lugar." },
+  { task: "Ordenar el clóset", step: "Cuelga una sola prenda que esté tirada." },
+  { task: "Vaciar la bandeja de entrada", step: "Borra 5 correos que no sirvan." },
+  { task: "Doblar la ropa limpia", step: "Dobla solo 3 prendas." },
+  { task: "Sacar la basura", step: "Amarra la bolsa. Sacarla es el siguiente paso." },
+  { task: "Regar las plantas", step: "Riega la planta más cercana a ti." },
+  { task: "Actualizar el calendario", step: "Anota un solo pendiente que tengas en la cabeza." },
+  { task: "Leer un libro pendiente", step: "Abre el libro y lee media página." },
+  { task: "Estudiar para un examen", step: "Repasa un solo concepto, en voz alta." },
+  { task: "Escribir un mensaje pendiente", step: "Abre el chat y escribe la primera línea." },
+  { task: "Organizar el escritorio", step: "Quita 3 cosas que no deberían estar ahí." },
+  { task: "Preparar comida", step: "Saca los ingredientes para una sola cosa." },
+  { task: "Tomar agua", step: "Llena un vaso y bébelo ahora." },
+  { task: "Hacer la cama", step: "Estira solo la sábana de arriba." },
+  { task: "Respaldar archivos", step: "Copia una sola carpeta importante." },
+  { task: "Organizar fotos del celular", step: "Borra 5 fotos borrosas o repetidas." },
+  { task: "Revisar finanzas", step: "Abre tu app del banco y mira el saldo, nada más." },
+  { task: "Actualizar el currículum", step: "Cambia una sola línea desactualizada." },
+  { task: "Practicar un instrumento", step: "Toca una escala, nada más." },
+  { task: "Meditar", step: "Cierra los ojos y respira profundo 5 veces." },
+  { task: "Escribir en un diario", step: "Escribe una sola frase de cómo te sientes hoy." },
+  { task: "Organizar cables", step: "Acomoda un solo cable suelto." },
+  { task: "Revisar mensajes pendientes", step: "Contesta un solo mensaje directo." },
+  { task: "Planear el día siguiente", step: "Escribe la primera cosa que quieres hacer mañana." },
+  { task: "Cambiar sábanas", step: "Quita solo la funda de almohada." },
+  { task: "Organizar la despensa", step: "Acomoda 3 cosas en su lugar." },
+  { task: "Enviar un correo importante", step: "Escribe solo el asunto del correo." },
+  { task: "Ordenar el buró", step: "Quita todo lo que no debería estar ahí." },
+];
+
+const DURATIONS = [10, 25, 45];
+
+function pickNext(excludeTasks) {
+  const options = STEP_POOL.filter((s) => !excludeTasks.includes(s.task));
+  const pool = options.length > 0 ? options : STEP_POOL;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// ---------- Notas ----------
+const NOTE_COLOR_OPTIONS = ["none", "sage", "coral", "amber", "mist", "rose", "sky"];
+// "Capturado" es donde caen las ideas rápidas y texto de la pestaña Captura:
+// ahora son notas normales con esta categoría.
+const CAPTURED_LABEL = "Capturado";
+const NOTE_CATEGORIES = [CAPTURED_LABEL, "Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas"];
+
+function noteColorHex(key, dark) {
+  const map = {
+    none: null,
+    sage: dark ? "#2B2150" : "#E6DCFB",
+    coral: dark ? "#442338" : "#FBDDE8",
+    amber: dark ? "#3F3220" : "#F6E7C6",
+    mist: dark ? "#252A4A" : "#E0E3F7",
+    rose: dark ? "#4A2147" : "#F3D9F0",
+    sky: dark ? "#1F3345" : "#D9EAF6",
+  };
+  return map[key] || null;
+}
+
+// Los minijuegos (datos, componentes, catálogo y CSS) viven en src/Minijuegos.jsx
+
+function AudioNoteItem({ nota, onDelete }) {
+  // Compatibilidad con notas viejas guardadas como Blob (versión anterior con
+  // MediaRecorder del navegador) y con notas nuevas guardadas como base64
+  // (plugin nativo capacitor-voice-recorder, mucho más confiable en iOS).
+  const [url, setUrl] = useState(null);
+  const [playbackError, setPlaybackError] = useState(false);
+
+  useEffect(() => {
+    setPlaybackError(false);
+    if (nota.audioBase64) {
+      const mime = nota.mimeType || "audio/aac";
+      setUrl(`data:${mime};base64,${nota.audioBase64}`);
+      return;
+    }
+    if (nota.audioBlob) {

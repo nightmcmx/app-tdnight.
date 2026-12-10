@@ -1,0 +1,181 @@
+                              <input
+                                className="keep-music-input"
+                                placeholder="Nombre, artista o link"
+                                value={noteDraftBeatRef}
+                                onChange={(e) => setNoteDraftBeatRef(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    <div className="keep-toolbar">
+                      <button onClick={() => setNoteDraftType((t) => (t === "texto" ? "checklist" : "texto"))} aria-label="Cambiar a lista">
+                        {noteDraftType === "texto" ? <ListChecks size={18} /> : <Type size={18} />}
+                      </button>
+                      {noteDraftType === "texto" && noteDraftBody.trim() && (
+                        <button onClick={() => setNoteReadMode(true)} aria-label="Modo lectura">
+                          <Maximize2 size={18} />
+                        </button>
+                      )}
+                      {editingNoteId && (
+                        <button onClick={() => saveNote({ archived: !notes.find((n) => n.id === editingNoteId)?.archived })} aria-label="Archivar">
+                          <Archive size={18} />
+                        </button>
+                      )}
+                      {editingNoteId && (
+                        <button onClick={() => deleteNote(editingNoteId)} aria-label="Eliminar">
+                          <Trash2 size={18} />
+                        </button>
+                      )}
+                      <span className="toolbar-spacer" />
+                      {editingNoteId && <span className="keep-edited-label">{timeAgo(notes.find((n) => n.id === editingNoteId)?.updatedAt)}</span>}
+                    </div>
+                  </div>
+                )
+              )}
+            </>
+          )}
+
+          {(tab === "pendientes" || tab === "musica" || tab === "universidad") && (
+            <Pendientes key={tab} onBack={goBack} onCambio={scheduleAllNotifications}
+              categoriaInicial={tab === "musica" ? "Producción Musical" : tab === "universidad" ? "Universidad" : null} />
+          )}
+          {tab === "salud" && <SaludTab onBack={goBack} onCalma={() => setTab("calma")} />}
+          {tab === "calma" && <CalmaTab onBack={goBack} />}
+          {tab === "respaldo" && <RespaldoTab onBack={goBack} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
+          {tab === "arranque" && <ArranqueTab onBack={goBack} onCalma={() => setTab("calma")} />}
+          {tab === "finanzas" && <FinanzasTab onBack={goBack} />}
+          {tab === "asistente" && <AsistenteTab onBack={goBack} onGo={(t) => setTab(t)} notas={asistenteNotas} onToast={showSaveToast} />}
+          {tab === "pausa" && <PausaTab onBack={goBack} onGo={(t) => setTab(t)} />}
+          {tab === "cierre" && <CierreTab onBack={goBack} onSaveChecklist={saveChecklistNote} />}
+
+          {tab === "captura" && (
+            <>
+              <p className="greeting">Captura rápida</p>
+              <p className="subline">Suelta la idea y sigue con lo tuyo.</p>
+
+              <div className="capture-box">
+                <textarea
+                  className="capture-input"
+                  placeholder="Escribe o dicta una idea…"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveThought(); } }}
+                  rows={1}
+                />
+                <button
+                  className={`icon-btn mic ${isRecording ? "listening" : ""}`}
+                  onClick={toggleGrabarYTranscribir}
+                  aria-label="Grabar nota de voz"
+                >
+                  <Mic size={17} />
+                </button>
+                <button className="icon-btn send" onClick={saveThought} aria-label="Guardar"><Send size={16} /></button>
+              </div>
+              {!micSupported && <p className="mic-note">Este dispositivo graba audio, pero no transcribe texto en vivo — el audio se guarda igual.</p>}
+
+              <Tiles items={[
+                { icon: <StickyNote size={20} />, title: "Notas", sub: "tus pendientes", onClick: () => go("notas") },
+                { icon: <Bot size={20} />, title: "Asistente", sub: "habla normal, sin internet", onClick: () => go("asistente") },
+              ]} />
+
+
+              {renderCapturedTab()}
+            </>
+          )}
+
+          {tab === "enfoque" && (
+            <>
+              <p className="greeting">Enfoque acompañado</p>
+              <p className="subline">No estás solo mientras trabajas.</p>
+
+              <Tiles items={[
+                { icon: <Rocket size={20} />, title: "Arrancar", sub: "contra la procrastinación", onClick: () => go("arranque") },
+                { icon: <Hand size={20} />, title: "Pausa consciente", sub: "antes de entrar a una app", onClick: () => go("pausa") },
+              ]} />
+              <p className="ios-label">Temporizador</p>
+
+              <div className="focus-wrap">
+                <div className="duration-chips">
+                  {DURATIONS.map((d) => (
+                    <button key={d} className={`chip ${d === duration ? "active" : ""}`} onClick={() => selectDuration(d)}>{d} min</button>
+                  ))}
+                </div>
+
+                <div className="ring-wrap">
+                  <svg width="190" height="190">
+                    <circle cx="95" cy="95" r={radius} fill="none" stroke="var(--line)" strokeWidth="10" />
+                    <circle
+                      cx="95" cy="95" r={radius} fill="none" stroke="var(--accent-strong)" strokeWidth="10" strokeLinecap="round"
+                      strokeDasharray={circumference} strokeDashoffset={circumference * (1 - progress)}
+                      transform="rotate(-90 95 95)" style={{ transition: "stroke-dashoffset 1s linear" }}
+                    />
+                  </svg>
+                  <div className={`companion ${running ? "breathing" : ""}`} />
+                  <div className="time-label">{mm}:{ss}</div>
+                </div>
+
+                <div className="focus-controls">
+                  <button className="round-btn secondary" onClick={resetTimer} aria-label="Reiniciar"><RotateCcw size={19} /></button>
+                  <button className="round-btn primary" onClick={toggleFocus} aria-label={running ? "Pausar" : "Empezar"}>
+                    {running ? <Pause size={22} /> : <Play size={22} />}
+                  </button>
+                </div>
+
+                <p className="focus-caption">
+                  {running ? "Tu compañero respira contigo. Solo sigue en lo tuyo." : "Elige un tiempo y presiona play cuando quieras empezar."}
+                </p>
+              </div>
+            </>
+          )}
+
+          {tab === "progreso" && (
+            <>
+              <p className="greeting">Tu progreso</p>
+              <p className="subline">Sin rachas que romper, sin culpa acumulada.</p>
+
+              <div className="progress-hero">
+                <div className="progress-number">{completedToday}</div>
+                <div className="stat-label">pasos completados hoy</div>
+                <div className="dot-row">
+                  {Array.from({ length: 8 }).map((_, i) => <div key={i} className={`dot ${i < completedToday ? "filled" : ""}`} />)}
+                </div>
+              </div>
+
+              <div className="stat-row">
+                <div className="stat-card"><div className="stat-value">{focusMinutesToday}</div><div className="stat-label">minutos en enfoque</div></div>
+                <div className="stat-card"><div className="stat-value">{capturedNotes.length}</div><div className="stat-label">ideas capturadas</div></div>
+              </div>
+
+              <div className="ios-top-gap" />
+              <ProgresoLista onGo={go} onMinijuegos={() => { setGameView("menu"); go("minijuegos"); }} />
+
+              <p className="affirm">Hoy avanzaste, aunque no se vea perfecto. Mañana hay otra oportunidad, no una deuda pendiente.</p>
+
+              <p className="build-tag">{APP_VERSION}</p>
+            </>
+          )}
+        </div>
+
+        <div className="navbar">
+          <button className={`nav-btn ${navActive === "inicio" ? "active" : ""}`} onClick={() => setTab("inicio")}><Home size={19} />Inicio</button>
+          <button className={`nav-btn ${navActive === "captura" ? "active" : ""}`} onClick={() => setTab("captura")}><Mic size={19} />Captura</button>
+          <button className={`nav-btn ${navActive === "enfoque" ? "active" : ""}`} onClick={() => setTab("enfoque")}><TimerIcon size={19} />Enfoque</button>
+          <button className={`nav-btn ${navActive === "progreso" ? "active" : ""}`} onClick={() => setTab("progreso")}><Sparkles size={19} />Progreso</button>
+        </div>
+
+        {settingsOpen && (
+          <AjustesSheet
+            dark={dark}
+            version={APP_VERSION}
+            onToggleDark={() => setDark((d) => !d)}
+            onOpenRespaldo={() => { setSettingsOpen(false); go("respaldo"); }}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

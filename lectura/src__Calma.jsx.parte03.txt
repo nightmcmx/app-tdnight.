@@ -1,0 +1,83 @@
+                <button key={t.id} className={`filter-chip ${epType === t.id ? "active" : ""}`} onClick={() => setEpType(t.id)}>{t.label}</button>
+              ))}
+            </div>
+            <p className="focus-caption" style={{ margin: 0 }}>Intensidad: {epLevel} de 10</p>
+            <div className="scale-row">
+              {Array.from({ length: 11 }, (_, n) => (
+                <button key={n} className={`filter-chip ${epLevel === n ? "active" : ""}`} onClick={() => setEpLevel(n)}>{n}</button>
+              ))}
+            </div>
+            <input className="note-label-input" placeholder="¿Qué pasó antes? (opcional)" value={epTrigger} onChange={(e) => setEpTrigger(e.target.value)} />
+            <input className="note-label-input" placeholder="¿Qué me ayudó? (opcional)" value={epHelped} onChange={(e) => setEpHelped(e.target.value)} />
+            <button className="editor-btn primary" onClick={saveEpisode}>Guardar</button>
+          </div>
+          {copyMsg && <p className="calma-hint" style={{ marginBottom: 10 }}>{copyMsg}</p>}
+          {log.length > 0 && (
+            <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)", width: "100%", marginBottom: 14 }} onClick={copySummary}><Copy size={15} style={{ marginRight: 6 }} /> Copiar resumen para mi terapeuta</button>
+          )}
+          <div className="notes-list">
+            {log.length === 0 && <p className="empty-state">Aún no hay episodios registrados.</p>}
+            {log.slice(0, 30).map((e) => (
+              <div className="thought-item" key={e.id}>
+                <div>
+                  <span>{typeLabel(e.type)} · {e.level}/10{e.trigger ? ` — ${e.trigger}` : ""}</span>
+                  {e.helped && <div className="note-time" style={{ whiteSpace: "normal" }}>Me ayudó: {e.helped}</div>}
+                  <div className="note-time">{timeAgo(e.ts)}</div>
+                </div>
+                <button onClick={() => setLog((l) => l.filter((x) => x.id !== e.id))} aria-label="Eliminar"><Trash2 size={15} /></button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {view === "plan" && (
+        <>
+          <p className="greeting">Mi plan personal</p>
+          <p className="subline">Escríbelo cuando estés bien: te sirve cuando estés mal. Se guarda solo en tu teléfono.</p>
+
+          <div className="note-editor" style={{ marginBottom: 14 }}>
+            <p className="focus-caption" style={{ margin: 0 }}><b>Personas de confianza</b></p>
+            <p className="calma-hint">Amigos, familia, tu terapeuta o psiquiatra. Podrás llamarles con un toque.</p>
+            {plan.contacts.map((c) => (
+              <div className="thought-item" key={c.id}>
+                <span>{c.name} · {c.phone}</span>
+                <button onClick={() => removeContact(c.id)} aria-label="Quitar"><Trash2 size={15} /></button>
+              </div>
+            ))}
+            <input className="note-label-input" placeholder="Nombre" value={cName} onChange={(e) => setCName(e.target.value)} />
+            <input className="note-label-input" placeholder="Teléfono" inputMode="tel" value={cPhone} onChange={(e) => setCPhone(e.target.value)} />
+            <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={addContact}>Agregar contacto</button>
+          </div>
+
+          <PlanList title="Señales de que me estoy poniendo mal" hint="Ej. no quiero salir de la cama, duermo muy poco, me aíslo." items={plan.signs} onAdd={addTo("signs")} onRemove={removeFrom("signs")} placeholder="Una señal" />
+          <PlanList title="Cosas que me ayudan" hint="Ej. una canción, bañarme, salir a caminar, hablar con alguien." items={plan.helps} onAdd={addTo("helps")} onRemove={removeFrom("helps")} placeholder="Algo que me ayuda" />
+          <PlanList title="Lo que me importa" hint="Personas, metas o cosas que quiero cuidar." items={plan.reasons} onAdd={addTo("reasons")} onRemove={removeFrom("reasons")} placeholder="Algo que me importa" />
+        </>
+      )}
+    </>
+  );
+}
+
+export const CALMA_CSS = `
+
+        /* Calma y cartera (actualización 2) */
+        .calma-hero { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; color: var(--ink); }
+        .calma-big { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 10px; cursor: pointer; font-family: 'Sora', sans-serif; color: var(--ink); }
+        .calma-big b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+        .calma-big .sub { display: block; font-size: 11.5px; color: var(--ink-soft); }
+        .calma-big.help { border-color: var(--coral); }
+        .calma-call { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box; text-decoration: none; background: var(--sage-dark); color: #F7F4EC; border-radius: 16px; padding: 15px 12px; font-family: 'Sora', sans-serif; font-weight: 600; font-size: 14px; margin-bottom: 10px; text-align: center; }
+        .calma-call.alt { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+        .calma-call.danger { background: #B3261E; }
+        .calma-hint { font-size: 12px; color: var(--ink-soft); margin: 0; line-height: 1.55; }
+        .breath-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 10px 0 4px; }
+        .breath-circle { width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle, var(--sage) 0%, var(--sage-dark) 100%); display: flex; align-items: center; justify-content: center; color: #F7F4EC; font-family: 'Fraunces', serif; font-size: 48px; font-weight: 600; transition-property: transform; transition-timing-function: ease-in-out; opacity: 0.92; }
+        .calma-check { display: flex; align-items: center; gap: 12px; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; margin-bottom: 8px; font-family: 'Sora', sans-serif; color: var(--ink); font-size: 13.5px; text-align: left; cursor: pointer; }
+        .calma-check.done { opacity: 0.55; }
+        .calma-check.done span:last-child { text-decoration: line-through; }
+        .calma-box { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .calma-check.done .calma-box { background: var(--sage); border-color: var(--sage); color: #F7F4EC; }
+        .calma-nudge { background: var(--surface); border: 1px solid var(--sage); border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; font-size: 13px; line-height: 1.5; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
+        .scale-row { display: flex; flex-wrap: wrap; gap: 6px; }
+`;

@@ -1,0 +1,38 @@
+      await putFile(cfg, file, b64);
+      await mutateIndex(cfg, (d) => {
+        d.audios = d.audios.filter((e) => String(e.id) !== String(a.id));
+        d.audios.push({ id: a.id, mimeType: a.mimeType || "audio/aac", texto: a.texto || "", file, size, createdAt: Number(a.id) || now });
+        delete d.tombstones[String(a.id)];
+      });
+      uploadedIds.push(String(a.id));
+    }
+
+    // 4) Bajar los que faltan en el teléfono (p. ej. tras reinstalar).
+    const downloadedIds = [];
+    for (const e of plan.toDownload) {
+      if (downloadedIds.length >= PER_RUN_DOWN) break;
+      if (!e.file) continue;
+      const audioBase64 = await downloadFile(cfg, e.file);
+      ops.addLocal({ id: e.id, audioBase64, mimeType: e.mimeType || "audio/aac", texto: e.texto || "" });
+      downloadedIds.push(String(e.id));
+    }
+
+    // 5) Estado: "sincronizados" = presentes en los dos lados.
+    const finalIdx = (uploadedIds.length || plan.toDeleteRemote.length || plan.tombChanged) ? (await fetchIndex(cfg)).data : remote.data;
+    const remoteIds = new Set(finalIdx.audios.map((e) => String(e.id)));
+    const localAfter = new Set(local.map((a) => String(a.id)).filter((id) => !plan.toRemoveLocal.map(String).includes(id)));
+    downloadedIds.forEach((id) => localAfter.add(id));
+    const base = {};
+    localAfter.forEach((id) => { if (remoteIds.has(id) && !finalIdx.tombstones[id]) base[id] = 1; });
+    const pending = (plan.toUpload.length - uploadedIds.length - tooBig) + (plan.toDownload.length - downloadedIds.length);
+    const remoteBytes = finalIdx.audios.reduce((s, e) => s + (Number(e.size) || 0), 0);
+    saveLocal(AUDIO_SYNC_KEY, { ...(loadLocal(AUDIO_SYNC_KEY, {}) || {}), base, lastAt: now, lastError: tooBig ? `${tooBig} audio(s) pesan más de 40 MB y no se suben.` : null, pending: Math.max(0, pending), remoteCount: finalIdx.audios.length, remoteBytes });
+    return { uploaded: uploadedIds.length, downloaded: downloadedIds.length, removedLocal: plan.toRemoveLocal.length, removedRemote, pending: Math.max(0, pending), tooBig };
+  } catch (e) {
+    const msg = e instanceof TypeError ? "Sin internet o no se pudo conectar." : e.message;
+    const fresh = loadLocal(AUDIO_SYNC_KEY, { base: {} }) || { base: {} };
+    const notify = Date.now() - (fresh.errToastAt || 0) > ERR_TOAST_MS;
+    saveLocal(AUDIO_SYNC_KEY, { ...fresh, lastError: msg, ...(notify ? { errToastAt: Date.now() } : {}) });
+    return { error: msg, notify };
+  }
+}

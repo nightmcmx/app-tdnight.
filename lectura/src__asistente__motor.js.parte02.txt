@@ -1,0 +1,111 @@
+      const id = regDeshacer(`ingreso ${dinero(s.monto)}`, r.deshacer); st.ultimoMov = { key: r.key, id: r.item.id, turno: st.turnos.length };
+      return R(F.ingreso({ monto: dinero(s.monto), cuenta: cuentaId === "efectivo" ? "" : nombreCuenta(cuentaId) }), [botonDeshacer(id)], { deshacer: id });
+    },
+    async nota(f, s, modo = "nota") {
+      let texto = s.texto;
+      if (texto === undefined) {
+        texto = f.original.replace(QUITA_NOTA, "").replace(modo === "captura" ? QUITA_IDEA : /^$/, "").trim();
+        if (modo === "captura" && !texto) texto = "";
+      }
+      if (!texto || texto.length < 2) return preguntar(modo, { ...s, modo }, "texto", F.sinTexto());
+      const lista = /\blista\b/i.test(f.original) && /[:,]/.test(texto) ? texto.replace(/^.*?(?:lista(?: de| para)?[^:]*:)\s*/i, "").split(/\s*,\s*|\s+y\s+/).map((x) => x.trim()).filter(Boolean) : null;
+      const label = modo === "captura" ? "Capturado" : etiquetaNota(normaliza(texto));
+      const id = lista && lista.length > 1
+        ? crearNota({ title: cap(corta((f.original.match(/lista(?: de| para)?\s+([^:]+):/i) || [])[1] || "Lista", 40)), type: "checklist", label, items: lista.map((x, i) => ({ id: Date.now() + i + 1, text: cap(x), done: false })) })
+        : crearNota({ body: cap(texto), label });
+      const did = regDeshacer("nota", () => { aPapelera(id); return { ok: true }; }); st.ultimoMov = { nota: id, turno: st.turnos.length };
+      return R(modo === "captura" ? F.captura() : F.nota({ label }), [botonDeshacer(did)], { deshacer: did });
+    },
+    async tarea(f, s) {
+      if (s.dominio === undefined) {
+        const m = f.has("musica") && !f.has("uni") ? "musica" : f.has("uni") && !f.has("musica") ? "uni" : null;
+        s.dominio = m;
+      }
+      if (!s.texto) {
+        let t = (f.fecha.restOrig || f.original).replace(QUITA_TAREA, "").replace(COLA, "").trim();
+        if (!s.cuando && f.fecha.date) { s.fecha = f.fecha.date; s.cuando = etiquetaFecha(f.fecha.date, ahora()); }
+        if (t.length < 3) return preguntar("tarea", s, "texto", "¿Qué tarea agrego?");
+        s.texto = cap(t);
+      }
+      if (!s.dominio) return preguntar("tarea", s, "dominio", `¿Dónde la pongo: “${corta(s.texto, 30)}”?`, [
+        { label: "🎓 Universidad", accion: { t: "slot", valor: "uni" } }, { label: "🎵 Música", accion: { t: "slot", valor: "musica" } }, { label: "📅 Plan de hoy", accion: { t: "slot", valor: "hoy" } }]);
+      let r, destino;
+      if (s.dominio === "uni") { r = D.agregarTareaUni(s.texto, s.fecha || null); destino = "Universidad"; }
+      else if (s.dominio === "musica") { r = D.agregarProyecto(s.texto, s.fecha || null); destino = "Música"; }
+      else {
+        if (D.leerHoy().items.length >= 3) return preguntar("tarea", s, "dominio", "Tu plan de hoy ya tiene 3 cosas; con 3 es suficiente. ¿Dónde la pongo?", [{ label: "🎓 Universidad", accion: { t: "slot", valor: "uni" } }, { label: "🎵 Música", accion: { t: "slot", valor: "musica" } }]);
+        r = D.guardarPlan([s.texto]); destino = "Plan de hoy";
+      }
+      const bad = guardadoOk(r, destino === "Música" ? "Proyecto" : "Tarea"); if (bad) return bad;
+      const id = regDeshacer(`tarea “${corta(s.texto, 24)}”`, r.deshacer);
+      const cuando = s.cuando || "";
+      const txt = destino === "Universidad" ? F.tareaUni({ t: corta(s.texto, 50), cuando }) : destino === "Música" ? F.proyecto({ t: corta(s.texto, 50), cuando }) : `Listo, “${corta(s.texto, 50)}” quedó en tu plan de hoy.`;
+      return R(txt, [botonDeshacer(id)], { deshacer: id });
+    },
+    async recordar(f, s) {
+      if (!s.texto) {
+        const t = (f.fecha.restOrig || f.original).replace(QUITA_REC, "").replace(COLA, "").trim();
+        if (t.length < 2) return preguntar("recordar", s, "texto", "¿Qué te recuerdo?");
+        s.texto = cap(t);
+      }
+      const fecha = s.fecha || f.fecha.date, hora = s.hora || f.fecha.time;
+      if (!fecha && !hora) return preguntar("recordar", s, "hora", F.sinHora());
+      s.fecha = fecha; s.hora = hora;
+      const hoy = ahora(); const d0 = fecha || isoDe(hoy); const [y, m, dd] = d0.split("-").map(Number); const [hh, mm] = (hora || "09:00").split(":").map(Number);
+      let at = new Date(y, m - 1, dd, hh, mm, 0); if (!fecha && at <= hoy) at = new Date(at.getTime() + 86400000);
+      if (at <= hoy) return preguntar("recordar", { texto: s.texto }, "hora", "Esa hora ya pasó. ¿Para cuándo lo pongo? (ej. “mañana a las 9”)");
+      if (!env.programar) return R("Aquí no puedo programar avisos. Pruébalo desde la app en tu iPhone.");
+      const av = D.leer(D.K.avisos, { usados: {}, sig: 0 }); const idn = ID_RECORDATORIOS + (av.sig % 30);
+      const ok = await env.programar({ id: idn, at, title: "Recordatorio", body: s.texto });
+      if (!ok) return R("No pude programar el aviso. Revisa que TDNight tenga permiso de notificaciones en Ajustes del iPhone.");
+      const r = D.escribir(D.K.avisos, { ...av, sig: (av.sig + 1) % 30 }); const bad = guardadoOk(r, "Recordatorio"); if (bad) return bad;
+      const idu = regDeshacer("recordatorio", async () => { if (env.cancelar) await env.cancelar(idn); return { ok: true }; });
+      return R(F.recordatorio({ cuando: `${etiquetaFecha(isoDe(at), hoy)} a las ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`, t: corta(s.texto, 50) }), [botonDeshacer(idu)], { deshacer: idu });
+    },
+  };
+  const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  // ===================== MANEJADORES POR INTENCIÓN =====================
+  const H = {
+    gasto: (f) => EJ.gasto(f, {}), ingreso: (f) => EJ.ingreso(f, {}), nota: (f) => EJ.nota(f, {}, "nota"), captura: (f) => EJ.nota(f, {}, "captura"),
+    tarea: (f) => EJ.tarea(f, {}), recordar: (f) => EJ.recordar(f, {}),
+    async saldo(f) {
+      const n = f.norm; const pregGasto = /\b(gastado|gaste|gasto|gastos|llevo gastado)\b/.test(n);
+      if (pregGasto) {
+        const periodo = /\bayer\b/.test(n) ? "ayer" : /\bhoy\b/.test(n) ? "hoy" : /\bmes\b/.test(n) ? "mes" : "semana"; st.ultimoPeriodo = periodo;
+        const g = D.gastoEnPeriodo(periodo, ahora()); const nombre = { hoy: "hoy", ayer: "ayer", semana: "esta semana", mes: "este mes" }[periodo];
+        if (!g.n) return R(`No tengo gastos registrados ${nombre}.`, [{ label: "💰 Ver mi saldo", accion: { t: "intent", id: "saldo" } }]);
+        const top = Object.entries(g.porCat).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, m]) => `${c} ${dinero(m)}`).join(" · ");
+        return R(`${cap(nombre)} llevas ${dinero(g.total)} en ${g.n} ${g.n === 1 ? "gasto" : "gastos"}. ${top}.`, [{ label: "Ayer", say: "y ayer" }, { label: "Este mes", say: "y este mes" }, { label: "💸 Abrir Finanzas", abrir: "finanzas" }]);
+      }
+      const s = D.saldos(); const det = s.cuentas.filter((c) => c.saldo !== 0 || c.id === "efectivo").map((c) => `${c.name} ${dinero(c.saldo)}`).join(" · ");
+      return R(`En total tienes ${dinero(s.total)}. ${det}.`, [{ label: "¿Cuánto llevo gastado?", say: "cuánto he gastado esta semana" }, { label: "💸 Abrir Finanzas", abrir: "finanzas" }]);
+    },
+    async animo(f, s = {}) {
+      const val = s.valor || valorAnimo(f);
+      if (!val) return preguntar("animo", s, "animo", "¿Cómo te sientes ahora?", [1, 2, 3, 4, 5].map((n) => ({ label: `${EMO[n]} ${cap(ANIMO_TXT[n])}`, accion: { t: "slot", valor: n } })));
+      const r = D.registrarAnimo(val, "", ahora()); const bad = guardadoOk(r, "Ánimo"); if (bad) return bad;
+      const id = regDeshacer(`ánimo ${EMO[val]}`, r.deshacer);
+      const botones = [botonDeshacer(id)];
+      if (val <= 2) botones.push({ label: "🌿 Abrir Calma", abrir: "calma" }, { label: "🚀 Un paso pequeño", accion: { t: "intent", id: "ahora" } });
+      return R(F.animo({ valor: val, emoji: EMO[val] }) + (val <= 2 ? " ¿Quieres un momento en Calma o un paso muy chiquito?" : ""), botones, { deshacer: id });
+    },
+    async calma(f) {
+      const explicito = /\b(necesito|quiero|ayudame|me ayudas)\b/.test(f.norm) && /(calmar|respirar|relajar|tranquiliz)/.test(f.norm);
+      return R(explicito ? "Va, vamos con calma. Te abro Calma para respirar juntos." : "Aquí no hay prisa. En Calma tienes respiración y apoyo para este momento.", [{ label: "🌿 Abrir Calma", abrir: "calma" }, { label: "🙂 Registrar mi ánimo", accion: { t: "intent", id: "animo" } }], explicito ? { abrirAuto: "calma" } : {});
+    },
+    async arrancar() {
+      const s = D.instantanea(ahora()); const mp = microPaso(s); const plan = D.leerHoy().items.find((i) => !i.done);
+      const arrancable = mp && ["entrega", "quieto", "arrancar"].includes(mp.tipo);
+      const paso = plan ? `“${plan.text}”` : arrancable ? mp.texto : "abre lo que sigue y haz solo la primera línea";
+      return R(`Hagámoslo chiquito: ${paso}. Solo 5 minutos; si sale más, bien.`, [{ label: "🚀 Abrir Arrancar", abrir: "arranque" }, { label: "🙂 Registrar mi ánimo", accion: { t: "intent", id: "animo" } }, { label: "🌿 Estoy muy saturado/a", abrir: "calma" }]);
+    },
+    async ahora() {
+      const s = D.instantanea(ahora()); const mp = microPaso(s);
+      if (mp) return R(`Ahora: ${mp.texto}. Motivo: ${mp.motivo}.`, [...(mp.abrir ? [{ label: `Abrir ${TAB_NOMBRE[mp.abrir] || mp.abrir}`, abrir: mp.abrir }] : []), { label: "📅 Plan de hoy", accion: { t: "intent", id: "plan" } }]);
+      const sig = s.hoy.items.find((i) => !i.done);
+      if (sig) return R(`Lo siguiente de tu plan: “${sig.text}”. Solo empezar ya cuenta.`, [{ label: "🚀 Arrancar", abrir: "arranque" }]);
+      return R("Hoy no veo nada urgente. Si quieres, un paso de 2 minutos en algo que te importe.", [{ label: "📅 Plan de hoy", accion: { t: "intent", id: "plan" } }, { label: "🚀 Arrancar", abrir: "arranque" }]);
+    },
+    async plan() {
+      const s = D.instantanea(ahora());

@@ -1,0 +1,58 @@
+  medicamento: (f) => ((f.has("tome") && (f.has("medic") || f.medNombre)) ? 45 : 0) + (f.has("tome") && f.n <= 4 && !f.has("comida") ? 8 : 0)
+    + (/\bya (me )?(tome|tome mi)\b/.test(f.norm) ? 18 : 0) + ((f.has("medic") || f.medNombre) && f.has("siguiente") ? 36 : 0) + ((f.has("medic") || f.medNombre) && f.pregunta ? 12 : 0) - (f.has("gasto") ? 25 : 0),
+  comida: (f) => ((/\b(ya )?(desayune|comi|cene|almorce)\b/.test(f.norm)) ? 42 : 0) + (/\bno (he )?(desayunado|comido|cenado|almorzado|desayune|comi|cene|almorce)\b/.test(f.norm) ? 42 : 0)
+    + (f.has("comida") && f.n <= 2 ? 15 : 0) - (f.has("gasto") ? 20 : 0) - (f.has("cuanto") ? 15 : 0),
+  nota: (f) => (/^(anota|apunta|guarda|escribe|toma nota|crea una nota|haz una nota|agrega una nota|nota)\b/.test(f.norm) ? 40 : 0) + (f.has("nota") && !f.has("borrar") ? 12 : 0)
+    - (f.has("recordar") ? 20 : 0) - (f.pregunta && !/^anota/.test(f.norm) ? 15 : 0),
+  captura: (f) => (/\b(se me ocurrio|se me ocurre|captura|capturar|se me vino|pense en|idea:|tengo una idea|una idea|no se me vaya|que no se me olvide)\b/.test(f.norm) ? 38 : 0),
+  tarea: (f) => ((/\b(tengo (un |una |el |la )?(examen|exposicion|parcial|entrega|presentacion|ensayo|junta|reunion|clase)|tenemos (examen|exposicion|parcial)|tengo que|debo|hay que|me falta|tarea nueva|nueva tarea|pendiente nuevo|agrega (una )?tarea|agrega (un )?pendiente|anota (una )?tarea|anota (un )?pendiente|entregar|entrego)\b/.test(f.norm)) ? 34 : 0)
+    + (f.fecha.date ? 6 : 0) - (f.pregunta ? 30 : 0) - (f.has("gasto") ? 15 : 0) - (f.has("recordar") ? 20 : 0) - (f.has("borrar") ? 30 : 0),
+  pend_musica: (f) => (f.has("musica") && (f.pregunta || f.has("consulta") || /\b(pendientes?|faltan?)\b/.test(f.norm)) && !f.has("gasto") ? 32 : 0) + (f.has("musica") && /\b(pendientes?|falta|faltan|avance|avances|entregas?)\b/.test(f.norm) ? 14 : 0)
+    - (/\b(tengo que|debo|hay que)\b/.test(f.norm) && !f.pregunta ? 25 : 0) - (f.has("gasto") ? 20 : 0),
+  pend_uni: (f) => (f.has("uni") && (f.pregunta || f.has("consulta") || /\b(pendientes?|faltan?)\b/.test(f.norm)) && !f.has("gasto") ? 32 : 0) + (f.has("uni") && /\b(pendientes?|falta|faltan|entregas?)\b/.test(f.norm) ? 14 : 0)
+    - (/\b(tengo que|debo|hay que)\b/.test(f.norm) && !f.pregunta ? 25 : 0) - (f.has("gasto") ? 20 : 0),
+  pendientes: (f) => (/\b(pendientes|mis tareas|que me falta|que tengo pendiente|que pendientes)\b/.test(f.norm) && (f.pregunta || f.has("consulta")) ? 30 : 0),
+  ayuda: (f) => (/\b(ayuda|que puedes hacer|que haces|que sabes hacer|para que sirves|como funcionas|comandos)\b/.test(f.norm) ? 36 : 0),
+  saludo: (f) => (f.has("saludo") && f.n <= 4 ? 34 : 0),
+  gracias: (f) => (/\b(gracias|grax|thx)\b/.test(f.norm) ? 34 : 0),
+};
+const ORDEN = Object.keys(REGLAS);
+
+// Devuelve puntajes ordenados, mayor primero.
+export function puntua(f) {
+  return ORDEN.map((id) => ({ id, score: Math.max(0, Math.round(REGLAS[id](f))) })).sort((a, b) => b.score - a.score || ORDEN.indexOf(a.id) - ORDEN.indexOf(b.id));
+}
+
+// Decisión: actuar solo con >= UMBRAL y margen suficiente; si no, botones (confianza baja).
+export function decide(f) {
+  const p = puntua(f); const [a, b] = p;
+  if (!a || a.score < UMBRAL) {
+    let cand = p.filter((x) => x.score >= 10).slice(0, 3);
+    if (!cand.length && f.monto) cand = [{ id: "gasto", score: 0 }, { id: "ingreso", score: 0 }, { id: "nota", score: 0 }]; // "tacos 150": hay un monto pero no un verbo
+    return { tipo: "baja", candidatos: cand, puntajes: p };
+  }
+  if (b && b.score >= UMBRAL && a.score - b.score < 6) return { tipo: "ambigua", candidatos: p.filter((x) => x.score >= UMBRAL).slice(0, 3), puntajes: p };
+  return { tipo: "ok", id: a.id, score: a.score, puntajes: p };
+}
+
+// Categorías de gasto a partir del texto.
+export function categoriaDe(f) {
+  if (/\bfer\b/.test(f.norm)) return "Pagos de Fer";
+  if (f.has("categoriaPasaje")) return "Pasajes";
+  if (f.has("categoriaUrgencia")) return "Urgencias";
+  if (f.has("categoriaTonta")) return "Compras tontas";
+  return null;
+}
+
+// Estado de ánimo (1–5) a partir de palabras.
+export function valorAnimo(f) {
+  const m = f.norm.match(/\b(?:animo|humor|mood)\b\D{0,12}([1-5])\b/) || f.norm.match(/\b([1-5])\s*(?:de|\/)\s*5\b/);
+  if (m) return +m[1];
+  const n = f.norm;
+  if (/\b(muy mal|fatal|horrible|pesimo|destruido|destruida|no puedo mas|terrible)\b/.test(n)) return 1;
+  if (/\b(muy bien|excelente|increible|genial|feliz|super bien|de lujo)\b/.test(n)) return 5;
+  if (/\b(mal|triste|bajon|desanimad|cansad|agotad|agobiad|deprimid|decaid|desmotivad|vacio|vacia|solo|sola|ansios|nervios|estresad|abrumad|peor|pesad|complicad|dificil)\w*/.test(n)) return 2;
+  if (/\b(regular|normal|asi asi|mas o menos|meh|ni bien ni mal)\b/.test(n)) return 3;
+  if (/\b(bien|contento|contenta|tranquil|animad|motivad|padre|chido|mejor)\w*/.test(n)) return 4;
+  return null;
+}

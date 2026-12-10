@@ -1,0 +1,269 @@
+      showFlash("bad");
+    }
+    if (errorsRef.current >= 3 || h.length >= TOTAL) { finish(); return; }
+    let next;
+    if (h.length >= n && Math.random() < 0.32) next = h[h.length - n];
+    else { do { next = randInt(0, 8); } while (h.length >= n && next === h[h.length - n]); }
+    wasMatch.current = h.length >= n && next === h[h.length - n];
+    responded.current = false;
+    h.push(next);
+    setCell(next);
+    setTrial(h.length);
+    const stepMs = 2400 - d * 350;
+    later(() => setCell(-1), Math.floor(stepMs * 0.55));
+    later(step, stepMs);
+  };
+
+  const start = () => {
+    clearAll();
+    hist.current = [];
+    wasMatch.current = false;
+    responded.current = false;
+    hitsRef.current = 0;
+    errorsRef.current = 0;
+    setHits(0); setErrors(0); setTrial(0); setCell(-1);
+    setStatus("playing");
+    later(step, 700);
+  };
+
+  const respond = () => {
+    if (status !== "playing" || responded.current || hist.current.length === 0) return;
+    responded.current = true;
+    if (wasMatch.current) {
+      hitsRef.current += 1;
+      setHits(hitsRef.current);
+      showFlash("ok");
+    } else {
+      errorsRef.current += 1;
+      setErrors(errorsRef.current);
+      showFlash("bad");
+      if (errorsRef.current >= 3) finish();
+    }
+  };
+
+  const label = n === 1 ? "¡Igual que el anterior!" : `¡Igual que hace ${n}!`;
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Memoria en movimiento</p>
+      <p className="subline" style={{ marginBottom: 0 }}>
+        Se ilumina una casilla a la vez. Toca el botón solo si es la misma que {n === 1 ? "la anterior" : `la de hace ${n} turnos`}.
+      </p>
+      {status === "idle" && (
+        <div className="game-result">
+          <p>Nivel {n}-back. Tienes 3 errores de margen y {TOTAL} turnos.</p>
+          <button className="play-again-btn" onClick={start}>Empezar</button>
+        </div>
+      )}
+      {status === "playing" && (
+        <>
+          <div className="game-score-row"><span>Aciertos <b>{hits}</b></span><span>Errores <b>{errors}/3</b></span><span>Turno <b>{trial}/{TOTAL}</b></span></div>
+          <div className="path-grid">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <div key={i} className={`path-cell ${cell === i ? "lit" : ""}`} style={{ cursor: "default" }} />
+            ))}
+          </div>
+          <button className={`nback-btn ${flash || ""}`} onClick={respond}>{label}</button>
+        </>
+      )}
+      {status === "ended" && (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Detectaste <b>{hits}</b> coincidencias con {errors} {errors === 1 ? "error" : "errores"}. Mejor: <b>{best}</b>.</p>
+          <button className="play-again-btn" onClick={start}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Tabla de números (Schulte) — atención visual ----------
+function SchulteGame() {
+  const d = getDifficulty();
+  const size = 4 + d;
+  const total = size * size;
+  const build = () => shuffleArray(Array.from({ length: total }, (_, i) => i + 1));
+  const [cells, setCells] = useState(build);
+  const [next, setNext] = useState(1);
+  const [status, setStatus] = useState("idle"); // idle | playing | done
+  const [elapsed, setElapsed] = useState(0);
+  const [wrong, setWrong] = useState(null);
+  const [bestMs, setBestMs] = useBest("schulte", null);
+  const startRef = useRef(0);
+
+  useEffect(() => {
+    if (status !== "playing") return undefined;
+    const id = setInterval(() => setElapsed(Date.now() - startRef.current), 100);
+    return () => clearInterval(id);
+  }, [status]);
+
+  const tap = (num) => {
+    if (status === "done") return;
+    if (status === "idle") {
+      if (num !== 1) return;
+      startRef.current = Date.now();
+      setStatus("playing");
+    }
+    if (num === next) {
+      if (num === total) {
+        const ms = Date.now() - startRef.current;
+        setElapsed(ms);
+        setBestMs((b) => (b === null ? ms : Math.min(b, ms)));
+        setStatus("done");
+      } else setNext(num + 1);
+    } else {
+      startRef.current -= 1000; // castigo de 1 segundo
+      setWrong(num);
+      setTimeout(() => setWrong(null), 250);
+    }
+  };
+
+  const restart = () => { setCells(build()); setNext(1); setElapsed(0); setStatus("idle"); };
+  const fmt = (ms) => (ms === null || ms === undefined ? "—" : `${(ms / 1000).toFixed(1)} s`);
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Tabla de números</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Toca del 1 al {total} en orden, lo más rápido que puedas. Cada error suma 1 s.</p>
+      <div className="game-score-row"><span>Tiempo <b>{fmt(elapsed)}</b></span><span>Mejor <b>{fmt(bestMs)}</b></span></div>
+      {status !== "done" ? (
+        <>
+          <div className="schulte-grid" style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}>
+            {cells.map((num) => (
+              <button key={num} className={`schulte-cell ${num < next ? "done" : ""} ${wrong === num ? "wrong" : ""}`} onClick={() => tap(num)}>{num}</button>
+            ))}
+          </div>
+          <p className="focus-caption">{status === "idle" ? "Toca el 1 para empezar" : `Busca el ${next}`}</p>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Completaste la tabla en <b>{fmt(elapsed)}</b>.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Luciérnagas (go / no-go) — control de impulsos y atención ----------
+function FireflyGame() {
+  const d = getDifficulty();
+  const [cell, setCell] = useState(-1);
+  const [kind, setKind] = useState("fly");
+  const [score, setScore] = useState(0);
+  const [lives, setLives] = useState(3);
+  const [status, setStatus] = useState("playing");
+  const [best, setBest] = useBest("luciernagas", 0);
+  const kindRef = useRef("fly");
+  const tappedRef = useRef(false);
+  const scoreRef = useRef(0);
+  const livesRef = useRef(3);
+  const timerRef = useRef(null);
+  const activeRef = useRef(true);
+
+  const loseLife = () => {
+    livesRef.current -= 1;
+    setLives(livesRef.current);
+    if (livesRef.current <= 0) {
+      activeRef.current = false;
+      clearTimeout(timerRef.current);
+      setCell(-1);
+      setStatus("ended");
+      setBest((b) => Math.max(b, scoreRef.current));
+    }
+  };
+
+  const spawn = () => {
+    if (!activeRef.current) return;
+    const k = Math.random() < 0.28 + d * 0.07 ? "bat" : "fly";
+    const c = randInt(0, 8);
+    kindRef.current = k;
+    tappedRef.current = false;
+    setKind(k);
+    setCell(c);
+    const dur = Math.max(420, 1150 - d * 170 - scoreRef.current * 14);
+    timerRef.current = setTimeout(() => {
+      if (kindRef.current === "fly" && !tappedRef.current) loseLife();
+      setCell(-1);
+      if (activeRef.current) timerRef.current = setTimeout(spawn, 220);
+    }, dur);
+  };
+
+  useEffect(() => {
+    activeRef.current = true;
+    timerRef.current = setTimeout(spawn, 600);
+    return () => { activeRef.current = false; clearTimeout(timerRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const tapCell = (idx) => {
+    if (status !== "playing" || idx !== cell || tappedRef.current) return;
+    tappedRef.current = true;
+    clearTimeout(timerRef.current);
+    setCell(-1);
+    if (kindRef.current === "fly") { scoreRef.current += 1; setScore(scoreRef.current); }
+    else loseLife();
+    if (activeRef.current) timerRef.current = setTimeout(spawn, 180);
+  };
+
+  const restart = () => {
+    scoreRef.current = 0; livesRef.current = 3; activeRef.current = true;
+    setScore(0); setLives(3); setStatus("playing"); setCell(-1);
+    timerRef.current = setTimeout(spawn, 500);
+  };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Luciérnagas</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Toca las luciérnagas ✨. NO toques los murciélagos 🦇.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Puntos <b>{score}</b></span><span>Vidas <b>{"♥".repeat(Math.max(0, lives))}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="fly-grid">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <button key={i} className="fly-cell" onPointerDown={() => tapCell(i)}>{cell === i ? (kind === "fly" ? "✨" : "🦇") : ""}</button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Atrapaste <b>{score}</b> luciérnagas. Mejor: <b>{best}</b>.</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Sudoku — lógica, planeación y concentración ----------
+// Pistas iniciales por dificultad: Normal 40, Difícil 32, Experto 27.
+// El avance se guarda solo: si cierras la app, retomas el mismo sudoku.
+const SUDOKU_CLUES = [40, 32, 27];
+
+// Resolutor con bitmasks. Cuenta soluciones (hasta "limit") y guarda la primera.
+// Con randomize=true sirve para generar un tablero completo al azar.
+function sudokuSolve(board, limit, randomize) {
+  const rows = new Array(9).fill(0);
+  const cols = new Array(9).fill(0);
+  const boxes = new Array(9).fill(0);
+  const work = board.slice();
+  for (let i = 0; i < 81; i++) {
+    const v = work[i];
+    if (v) {
+      const bit = 1 << v;
+      const r = (i / 9) | 0;
+      const c = i % 9;
+      rows[r] |= bit; cols[c] |= bit; boxes[((r / 3) | 0) * 3 + ((c / 3) | 0)] |= bit;
+    }
+  }
+  let count = 0;
+  let solution = null;
+  const rec = () => {
+    let best = -1;
+    let bestMask = 0;
+    let bestN = 10;
+    for (let i = 0; i < 81; i++) {
+      if (work[i] !== 0) continue;
+      const r = (i / 9) | 0;

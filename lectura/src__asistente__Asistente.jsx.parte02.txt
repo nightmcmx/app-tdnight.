@@ -1,0 +1,105 @@
+    if (b.accion) { setOcupado(true); try { pinta(await motor.accion(b.accion)); } catch { pinta({ texto: "Algo falló de mi lado. Inténtalo otra vez." }); } setOcupado(false); }
+  }
+  const alternarAvisos = () => { const v = !avisosOn; setAvisosOn(v); escribir(K.cfg, { ...leer(K.cfg, {}), avisos: v }); if (!v) avisosDeProactividad(); };
+  // Indicador 🌐 / 📴 y modo forzado (toca para cambiar: Auto → En línea → Local)
+  const efectivo = cfg.modo === "local" ? "📴 local" : conexion ? "🌐 en línea" : "📴 sin red";
+  const cambiaModo = () => { const sig = { auto: "en_linea", en_linea: "local", local: "auto" }[cfg.modo]; const r = guardarCfgOnline({ modo: sig }); setCfg(r.cfg); refs.current.onToast && refs.current.onToast(r.ok, r.ok ? `✅ Modo: ${{ auto: "Auto", en_linea: "En línea (forzado)", local: "Local" }[sig]}` : "❌ No se pudo guardar el modo"); };
+  const ultimoA = [...msgs].reverse().findIndex((m) => m.rol === "a");
+
+  return (
+    <div className="asi-root">
+      <div className="asi-head">
+        <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+        <div className="asi-title"><b>Asistente</b><span>{hayAlgo ? "tengo una sugerencia" : "aquí contigo"}</span></div>
+        <button className={`asi-mode ${cfg.modo !== "auto" ? "forzado" : ""}`} onClick={cambiaModo} aria-label="Cambiar modo en línea o local">{efectivo}{cfg.modo === "en_linea" ? " ·F" : ""}</button>
+        <button className="asi-bell" onClick={() => setAjustes(true)} aria-label="Ajustes del asistente"><Settings size={15} /></button>
+        <button className={`asi-bell ${avisosOn ? "on" : ""}`} onClick={alternarAvisos} aria-label="Avisos del asistente">{avisosOn ? "🔔" : "🔕"}</button>
+      </div>
+      <div className="asi-chatwrap">
+        <div className="asi-chatbar">
+          <button className="asi-chatsel" onClick={() => { setPanel((p) => !p); setABorrar(null); }} aria-expanded={panel} aria-label="Conversaciones guardadas">
+            <span className="asi-chatname">{tituloDeChat(msgs)}</span><span className="asi-chatcount">{chats.items.length}</span><ChevronDown size={15} className={panel ? "up" : ""} />
+          </button>
+          <button className="asi-new" onClick={nuevoChat} disabled={ocupado} aria-label="Nueva conversación"><Plus size={15} /> Nuevo</button>
+        </div>
+        {panel && (
+          <div className="asi-panel" role="dialog" aria-label="Conversaciones">
+            {chats.items.length === 0 && <p className="asi-panel-vacio">Todavía no hay conversaciones guardadas. Se guardan solas en cuanto escribes.</p>}
+            {[...chats.items].sort((a, b) => b.actualizado - a.actualizado).map((c) => (
+              <div key={c.id} className={`asi-chatrow ${c.id === chatId ? "on" : ""}`}>
+                <button className="asi-chatopen" onClick={() => abrirChat(c.id)} disabled={ocupado}><b>{c.titulo}</b><small>{cuando(c.actualizado)} · {c.msgs.length} mensajes</small></button>
+                <button className={`asi-chatdel ${aBorrar === c.id ? "sure" : ""}`} onClick={() => borrarChat(c.id)} disabled={ocupado} aria-label={aBorrar === c.id ? `Confirmar: borrar ${c.titulo}` : `Eliminar ${c.titulo}`}>{aBorrar === c.id ? "¿Borrar?" : <Trash2 size={15} />}</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {panel && <div className="asi-panel-bg" onClick={() => { setPanel(false); setABorrar(null); }} />}
+      <div className="asi-list" ref={lista}>
+        {msgs.map((m, i) => (
+          <div key={m.id} className={`asi-row ${m.rol}`}>
+            <div className={`asi-bub ${m.rol}`}>{m.tecleo && i === msgs.length - 1 ? <Tecleo texto={m.texto} activo onTick={baja} /> : m.texto}</div>
+            {m.fuentes && m.fuentes.length > 0 && (
+              <div className="asi-src">Fuentes:{m.fuentes.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer">[{f.n}] {f.titulo}</a>)}</div>
+            )}
+            {m.meta && m.meta.proveedor && <div className="asi-meta">🌐 {m.meta.proveedor} · {m.meta.modelo}</div>}
+            {m.avisos && m.avisos.length > 0 && m.avisos.map((a, k) => <div key={k} className="asi-aviso">{a}</div>)}
+            {m.rol === "a" && m.botones && m.botones.length > 0 && msgs.length - 1 - ultimoA === i && (
+              <div className="asi-btns">
+                {m.botones.map((b, k) => (b.tel
+                  ? <a key={k} className="asi-btn tel" href={`tel:${b.tel}`}>{b.label}</a>
+                  : <button key={k} className={`asi-btn ${b.label.startsWith("↩️") ? "undo" : ""}`} onClick={() => pulsar(b)}>{b.label}</button>))}
+              </div>
+            )}
+          </div>
+        ))}
+        {ocupado && <div className="asi-row a"><div className="asi-bub a asi-dots">···</div></div>}
+      </div>
+      <div className="asi-chips">{CHIPS.map((c) => <button key={c.label} className="asi-chip" onClick={() => (c.say.endsWith(" ") ? setTexto(c.say) : enviar(c.say))}>{c.label}</button>)}</div>
+      <div className="asi-input">
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") enviar(texto); }} placeholder="Escribe como hablas…" maxLength={600} enterKeyHint="send" autoComplete="off" />
+        <button className="asi-send" onClick={() => enviar(texto)} aria-label="Enviar"><Send size={17} /></button>
+      </div>
+      {ajustes && <Ajustes onCerrar={() => { setAjustes(false); setCfg(cfgOnline()); }} onToast={(ok, t) => refs.current.onToast && refs.current.onToast(ok, t)} />}
+    </div>
+  );
+}
+
+export const ASIST_CSS = `
+        /* Asistente */
+        .asi-root { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+        .asi-head { display: flex; align-items: center; gap: 8px; padding-right: 44px; }
+        .asi-head .game-back { margin: 0; }
+        .asi-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+        .asi-title b { font-family: 'Fraunces', serif; font-size: 18px; color: var(--ink); }
+        .asi-title span { font-size: 11px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .asi-mode { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; height: 34px; padding: 0 9px; font-family: 'Sora', sans-serif; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+        .asi-mode.forzado { border-color: var(--accent-strong); color: var(--accent-strong); }
+        .asi-bell { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 12px; width: 34px; height: 34px; font-size: 15px; cursor: pointer; opacity: 0.7; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .asi-bell.on { opacity: 1; }
+        .asi-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; padding: 6px 2px; }
+        .asi-row { display: flex; flex-direction: column; gap: 6px; max-width: 92%; }
+        .asi-row.u { align-self: flex-end; align-items: flex-end; }
+        .asi-row.a { align-self: flex-start; }
+        .asi-bub { padding: 10px 13px; border-radius: 18px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+        .asi-bub.u { background: var(--sage); color: #F7F4EC; border-bottom-right-radius: 6px; }
+        .asi-bub.a { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+        .asi-dots { letter-spacing: 3px; color: var(--ink-soft); }
+        .asi-src { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--ink-soft); }
+        .asi-src a { color: var(--accent-strong); text-decoration: underline; word-break: break-all; }
+        .asi-meta { font-size: 11px; color: var(--ink-soft); }
+        .asi-aviso { font-size: 11.5px; color: var(--ink-soft); font-style: italic; }
+        .asi-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+        .asi-btn { background: var(--paper); border: 1px solid var(--accent-strong); color: var(--accent-strong); border-radius: 999px; padding: 7px 13px; font-family: 'Sora', sans-serif; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; }
+        .asi-btn.undo { border-color: var(--line); color: var(--ink-soft); }
+        .asi-btn.tel { background: var(--sage-dark); color: #F7F4EC; border-color: var(--sage-dark); }
+        .asi-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; -webkit-overflow-scrolling: touch; flex-shrink: 0; }
+        .asi-chip { flex-shrink: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 7px 12px; font-family: 'Sora', sans-serif; font-size: 12px; cursor: pointer; white-space: nowrap; }
+        .asi-input { display: flex; gap: 8px; flex-shrink: 0; }
+        .asi-input input { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 18px; padding: 12px 14px; font-family: 'Sora', sans-serif; font-size: 15px; }
+        .asi-input input:focus { outline: none; border-color: var(--accent-strong); }
+        .asi-send { width: 46px; border-radius: 16px; border: none; background: var(--sage); color: #F7F4EC; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .asi-chatwrap { position: relative; z-index: 6; flex-shrink: 0; }
+        .asi-chatbar { display: flex; gap: 8px; }
+        .asi-chatsel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 12px; color: var(--ink); font-size: 13px; cursor: pointer; text-align: left; }
+        .asi-chatname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

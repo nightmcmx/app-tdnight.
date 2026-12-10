@@ -1,0 +1,168 @@
+          : "Divagar es normal, no es un fallo. Notarlo y volver ya es entrenar la atención.";
+    const past = ended.total ? hist.slice(1, 6) : hist.slice(0, 5);
+    return (
+      <div className="game-stage"><div className="game-result">
+        <b className="cl-big">{ended.pct === null ? "—" : `${ended.pct}%`} en la clase</b>
+        <p>{msg}</p>
+        {ended.total > 0 && (
+          <div className="cl-timeline">{ended.marks.map((m) => (<span key={m.ts} style={{ background: ANCLA_OPTS.find((o) => o.id === m.s).color }} title={hhmm(m.ts)} />))}</div>
+        )}
+        {past.length > 0 && <p className="cl-hint">Clases anteriores: {past.map((h) => (h.pct === null ? "—" : `${h.pct}%`)).join(" · ")}</p>}
+        <button className="play-again-btn" onClick={() => setEnded(null)}>Listo</button>
+      </div></div>
+    );
+  }
+  if (session) {
+    const left = Math.max(0, dueAt(session) - now);
+    return (
+      <div className="game-stage">
+        <div className="game-score-row"><span>Clase <b>{clock(now - session.startedAt)}</b></span><span>Registros <b>{session.marks.length}</b></span></div>
+        <div className={`cl-prompt ${due ? "due" : ""}`}>
+          <b>{due ? "¿Dónde está tu atención ahora?" : `Siguiente chequeo en ${clock(left)}`}</b>
+          <div className="cl-ancla">
+            {ANCLA_OPTS.map((o) => (<button key={o.id} className="cl-ancla-btn" style={{ borderColor: o.color }} onClick={() => mark(o.id)}><span>{o.emoji}</span>{o.label}</button>))}
+          </div>
+          <p className="cl-hint">Sin juzgarte: solo nota dónde estaba, y vuelve a la voz de quien habla.</p>
+        </div>
+        {session.marks.length > 0 && <div className="cl-timeline">{session.marks.map((m) => (<span key={m.ts} style={{ background: ANCLA_OPTS.find((o) => o.id === m.s).color }} />))}</div>}
+        <button className="cl-btn" onClick={finish}>Terminar clase</button>
+      </div>
+    );
+  }
+  return (
+    <div className="game-stage cl-form">
+      <p className="cl-hint">Cada pocos minutos te pregunto: ¿dónde está tu atención? Solo tocas una opción. Observar tu atención, sin regañarte, es una de las formas más estudiadas de mejorarla.</p>
+      <div className="cl-row">
+        {[3, 5, 10].map((m) => (<button key={m} className={`cl-pill ${every === m ? "on" : ""}`} onClick={() => setEvery(m)}>cada {m} min</button>))}
+      </div>
+      <button className="play-again-btn" onClick={start}>Empezar</button>
+      {hist.length > 0 && <p className="cl-hint">Tus últimas clases: {hist.slice(0, 6).map((h) => `${h.pct}%`).join(" · ")}</p>}
+    </div>
+  );
+}
+
+// ===================================================================
+// 5) DUDAS Y PENDIENTES (estacionamiento de ideas para no perder el hilo)
+// ===================================================================
+const KINDS = [{ id: "duda", emoji: "❓", label: "Duda" }, { id: "idea", emoji: "💡", label: "Idea" }, { id: "tarea", emoji: "✅", label: "Tarea" }];
+function DudasGame({ onSaveNote }) {
+  const [items, setItems] = useStored("tdnight_clase_dudas", []);
+  const [text, setText] = useState("");
+  const [kind, setKind] = useState("duda");
+  const [showAll, setShowAll] = useState(false);
+
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    setItems([{ id: Date.now(), text: t.slice(0, 200), kind, done: false, ts: Date.now() }, ...items]);
+    setText("");
+  };
+  const toggle = (id) => setItems(items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)));
+  const remove = (id) => setItems(items.filter((i) => i.id !== id));
+  const pending = items.filter((i) => !i.done);
+  const shown = showAll ? items : pending;
+  const body = `Dudas y pendientes de clase — ${dateLabel()}\n${KINDS.map((k) => { const l = pending.filter((i) => i.kind === k.id); return l.length ? `\n${k.emoji} ${k.label}s:\n${l.map((i) => `• ${i.text}`).join("\n")}` : ""; }).join("")}`;
+
+  return (
+    <div className="game-stage cl-form">
+      <p className="cl-hint">Si algo te distrae o te surge una duda, anótalo en 3 segundos y sigue escuchando. Después lo resuelves.</p>
+      <div className="cl-row">
+        {KINDS.map((k) => (<button key={k.id} className={`cl-pill ${kind === k.id ? "on" : ""}`} onClick={() => setKind(k.id)}>{k.emoji} {k.label}</button>))}
+      </div>
+      <div className="cl-row">
+        <input className="cl-input" placeholder="Escríbelo rápido…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+        <button className="cl-btn" onClick={add} aria-label="Agregar"><Plus size={16} /></button>
+      </div>
+      <div className="cl-list">
+        {shown.length === 0 && <p className="cl-hint">{items.length ? "Todo resuelto. 🎉" : "Aquí aparecerán tus dudas, ideas y tareas."}</p>}
+        {shown.map((i) => (
+          <div key={i.id} className={`cl-item ${i.done ? "done" : ""}`}>
+            <button className="cl-check" onClick={() => toggle(i.id)} aria-label="Marcar resuelto">{i.done ? "✓" : ""}</button>
+            <span>{KINDS.find((k) => k.id === i.kind).emoji} {i.text}</span>
+            <button className="cl-x" onClick={() => remove(i.id)} aria-label="Eliminar"><Trash2 size={14} /></button>
+          </div>
+        ))}
+      </div>
+      <div className="cl-row">
+        <button className="cl-btn" onClick={() => setShowAll(!showAll)}>{showAll ? "Solo pendientes" : `Ver todas (${items.length})`}</button>
+        {pending.length > 0 && <SaveNoteButton onSaveNote={onSaveNote} title={`Pendientes de clase ${dateLabel()}`} body={body} />}
+      </div>
+    </div>
+  );
+}
+
+// ===================================================================
+// 6) GARABATO SILENCIOSO
+// ===================================================================
+const DOODLE_COLORS = ["#C4B5FD", "#8B5CF6", "#FF7A9C", "#F2C879", "#EEE7FF"];
+function GarabatoGame() {
+  const W = 300; const H = 360;
+  const canvasRef = useRef(null);
+  const strokes = useRef(loadLocal("tdnight_clase_garabato", []));
+  const current = useRef(null);
+  const [color, setColor] = useState(DOODLE_COLORS[0]);
+  const [size, setSize] = useState(3);
+  const [armed, setArmed] = useState(false);
+  const [, bump] = useState(0);
+
+  const redraw = () => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    strokes.current.forEach((s) => {
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.size; ctx.beginPath();
+      s.pts.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+      if (s.pts.length === 1) ctx.lineTo(s.pts[0][0] + 0.1, s.pts[0][1]);
+      ctx.stroke();
+    });
+  };
+  useEffect(() => { redraw(); }, []);
+  const persist = () => saveLocal("tdnight_clase_garabato", strokes.current.slice(-300));
+  const pos = (e) => {
+    const r = canvasRef.current.getBoundingClientRect();
+    const sx = r.width ? W / r.width : 1; const sy = r.height ? H / r.height : 1;
+    return [Math.round((e.clientX - r.left) * sx), Math.round((e.clientY - r.top) * sy)];
+  };
+  const down = (e) => {
+    try { canvasRef.current.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
+    current.current = { color, size, pts: [pos(e)] };
+    strokes.current.push(current.current);
+    redraw();
+  };
+  const move = (e) => { if (!current.current) return; current.current.pts.push(pos(e)); redraw(); };
+  const up = () => { if (current.current) { current.current = null; persist(); bump((n) => n + 1); } };
+  const undo = () => { strokes.current.pop(); persist(); redraw(); bump((n) => n + 1); };
+  const clearAll = () => {
+    if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 3000); return; }
+    strokes.current = []; persist(); redraw(); setArmed(false);
+  };
+
+  return (
+    <div className="game-stage">
+      <p className="cl-hint">Dibujar mientras escuchas puede ayudarte a no desconectarte. No tiene que quedar bonito: es para tus manos.</p>
+      <canvas ref={canvasRef} width={W} height={H} className="cl-canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+      <div className="cl-row">
+        {DOODLE_COLORS.map((c) => (<button key={c} className={`cl-swatch ${color === c ? "on" : ""}`} style={{ background: c }} aria-label={`Color ${c}`} onClick={() => setColor(c)} />))}
+      </div>
+      <div className="cl-row">
+        {[2, 4, 8].map((s) => (<button key={s} className={`cl-pill ${size === s ? "on" : ""}`} onClick={() => setSize(s)}>{s === 2 ? "fino" : s === 4 ? "medio" : "grueso"}</button>))}
+        <button className="cl-btn" onClick={undo} disabled={!strokes.current.length}><Undo2 size={14} /></button>
+        <button className="cl-btn" onClick={clearAll}>{armed ? "¿Seguro?" : "Borrar todo"}</button>
+      </div>
+    </div>
+  );
+}
+
+// ===================================================================
+export const ATENCION_CATEGORY = { id: "clase", title: "Para clases y pláticas" };
+export const ATENCION_GAMES = [
+  { id: "bingo", title: "Bingo de clase", subtitle: "marca las palabras cuando las oigas", Icon: Grid3x3, category: "clase", Component: withClase(BingoGame) },
+  { id: "resumen", title: "Resumen relámpago", subtitle: "una frase cada pocos minutos", Icon: NotebookPen, category: "clase", Component: withClase(ResumenGame) },
+  { id: "ancla", title: "Ancla de atención", subtitle: "¿dónde está tu cabeza? sin culpa", Icon: Anchor, category: "clase", Component: withClase(AnclaGame) },
+  { id: "dudas", title: "Dudas y pendientes", subtitle: "anótalo y sigue escuchando", Icon: HelpCircle, category: "clase", Component: withClase(DudasGame) },
+  { id: "muletillas", title: "Cazamuletillas", subtitle: "cuenta los “o sea” de quien habla", Icon: Ear, category: "clase", Component: withClase(MuletillasGame) },
+  { id: "garabato", title: "Garabato silencioso", subtitle: "dibujar mientras escuchas", Icon: Brush, category: "clase", Component: withClase(GarabatoGame) },
+];
+

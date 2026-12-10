@@ -1,0 +1,214 @@
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+    let m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement("meta"); m.name = "theme-color"; document.head.appendChild(m); }
+    m.setAttribute("content", bg);
+  }, [dark]);
+  useEffect(() => {
+    saveLocal("unpaso_daily", { date: todayKey(), completedToday, focusMinutesToday });
+  }, [completedToday, focusMinutesToday]);
+  useEffect(() => {
+    if (!focusMinutesToday) return;
+    try {
+      const h = loadLocal("tdnight_focus_hist", {}) || {};
+      h[todayKey()] = focusMinutesToday;
+      const keep = {};
+      Object.keys(h).sort().slice(-90).forEach((k) => { keep[k] = h[k]; });
+      saveLocal("tdnight_focus_hist", keep);
+    } catch (e) { /* no es crítico */ }
+  }, [focusMinutesToday]);
+
+  // Red de seguridad extra: en cuanto la app pasa a segundo plano (la
+  // sacas con el botón de inicio, cambias de app, etc.) se fuerza un
+  // guardado inmediato de lo que haya en pantalla en ese momento, por si
+  // el guardado automático de arriba no había alcanzado a terminar.
+  const notesRef = useRef(notes);
+  useEffect(() => { notesRef.current = notes; }, [notes]);
+  useEffect(() => {
+    const flushNow = () => {
+      if (document.hidden) {
+        saveLocal("unpaso_notes_simple", sanitizeForStorage(notesRef.current));
+      }
+    };
+    document.addEventListener("visibilitychange", flushNow);
+    window.addEventListener("pagehide", flushNow);
+    return () => {
+      document.removeEventListener("visibilitychange", flushNow);
+      window.removeEventListener("pagehide", flushNow);
+    };
+  }, []);
+
+  const navActive = MAIN_TABS.includes(tab) ? tab : backTab;
+
+  return (
+    <div className={`page ${dark ? "dark" : ""}`}>
+      {saveToast && (
+        <div key={saveToast.id} className={`save-toast ${saveToast.ok ? "ok" : "error"}`} onClick={() => setSaveToast(null)} role="status">
+          {saveToast.text}
+        </div>
+      )}
+      <style>{`
+        :root {
+          --paper: #F5F0FF;
+          --ink: #1E1236;
+          --ink-soft: #6B5C8A;
+          --sage: #7C3AED;
+          --sage-dark: #5B21B6;
+          --coral: #BE185D;
+          --mist: #D9CFF2;
+          --amber: #8A5A00;
+          --line: #DCD0F2;
+          --surface: #FFFFFF;
+          --accent-strong: #5B21B6;
+          --backdrop: #E9E0FA;
+          --ios-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+          --cream: #F4F1EA;
+          --cream-ink: #140E21;
+          --hairline: rgba(30, 18, 54, 0.08);
+          --bar-bg: rgba(245, 240, 255, 0.78);
+        }
+
+        .page.dark {
+          --paper: #0D0914;
+          --ink: #EEE7FF;
+          --ink-soft: #9B92B0;
+          --sage: #7C3CF8;
+          --sage-dark: #5B21B6;
+          --coral: #FF7A9C;
+          --mist: #CDBEF2;
+          --amber: #F2C879;
+          --line: rgba(196,181,253,0.18);
+          --surface: #171222;
+          --accent-strong: #C4B5FD;
+          --backdrop: #0D0914;
+          --hairline: rgba(255, 255, 255, 0.07);
+          --bar-bg: rgba(13, 9, 20, 0.72);
+        }
+
+        * { box-sizing: border-box; }
+        :where(.page) :is(button, input, textarea, select) { font-family: inherit; }
+
+        .page {
+          height: 100dvh;
+          width: 100%;
+          overflow: hidden;
+          background: var(--backdrop);
+          font-family: var(--ios-font);
+          color: var(--ink);
+          transition: background 0.3s ease, color 0.3s ease;
+        }
+
+        .phone {
+          width: 100%;
+          height: 100dvh;
+          overflow: hidden;
+          background: var(--paper);
+          display: flex;
+          flex-direction: column;
+          position: relative;
+          transition: background 0.3s ease, border-color 0.3s ease;
+        }
+
+
+        .screen {
+          flex: 1;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          padding: max(24px, calc(env(safe-area-inset-top) + 16px)) max(20px, env(safe-area-inset-right)) 16px max(20px, env(safe-area-inset-left));
+          display: flex;
+          flex-direction: column;
+        }
+        /* Inicio: deja sitio a la cabecera fija (80px + zona segura). */
+        .screen.has-hdr { padding-top: calc(env(safe-area-inset-top, 0px) + 88px); }
+        /* Pestañas principales: la Tab Bar flota (translúcida + blur) y el contenido pasa por debajo. */
+        .phone.overlay-nav .screen { padding-bottom: calc(49px + env(safe-area-inset-bottom, 0px) + 20px); }
+        .phone.overlay-nav .navbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+
+        .greeting {
+          font-family: var(--ios-font);
+          font-size: 22px;
+          font-weight: 600;
+          margin: 0 0 2px 0;
+          color: var(--ink);
+        }
+
+        .subline {
+          font-size: 13px;
+          color: var(--ink-soft);
+          margin: 0 0 24px 0;
+        }
+
+
+
+
+
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes pop {
+          0% { transform: scale(0.5); opacity: 0; }
+          60% { transform: scale(1.15); opacity: 1; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+
+
+
+
+        ${GAMES_CSS}
+        ${ATENCION_CSS}
+        ${DISTRAE_CSS}
+        ${CIERRE_CSS}
+        ${PAUSA_CSS}
+        ${HOY_CSS}
+        ${INICIO_CSS}
+        ${IOS_CSS}
+        ${PENDIENTES_CSS}
+        ${CALMA_CSS}
+        ${ASIST_CSS}
+        ${FINANZAS_CSS}
+        ${ARRANQUE_CSS}
+        ${RESPALDO_CSS}
+
+        /* Notas */
+        .subtab-row { display: flex; gap: 8px; margin-bottom: 16px; }
+        .subtab-btn {
+          flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+          padding: 10px 0; font-family: var(--ios-font); font-weight: 600; font-size: 13px;
+          color: var(--ink-soft); cursor: pointer;
+        }
+        .subtab-btn.active { background: var(--sage-dark); color: #F7F4EC; border-color: var(--sage-dark); }
+
+        .new-note-btn {
+          display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--sage);
+          color: #F7F4EC; border: none; border-radius: 14px; padding: 12px 0; font-family: var(--ios-font);
+          font-weight: 600; font-size: 14px; cursor: pointer; margin-bottom: 14px;
+        }
+
+        .filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        .filter-chip { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--ink-soft); cursor: pointer; }
+        .filter-chip.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+        .notes-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+        .notes-list.grid-view { display: block; column-count: 2; column-gap: 10px; }
+        .notes-list.grid-view .note-card { break-inside: avoid; margin-bottom: 10px; }
+        .note-card { border: 1px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; }
+        .note-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 4px; }
+        .note-body { font-size: 13px; color: var(--ink); opacity: 0.85; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+        .note-label { display: inline-block; font-size: 11px; background: rgba(124,58,237,0.16); color: var(--ink-soft); padding: 2px 8px; border-radius: 999px; }
+        .note-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+        .note-time { font-size: 10.5px; color: var(--ink-soft); opacity: 0.75; white-space: nowrap; }
+        .note-actions { display: flex; gap: 10px; margin-top: 10px; justify-content: flex-end; }
+        .note-actions button { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: 2px; }
+
+        .notes-section-label { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-soft); margin: 4px 0 8px; }
+
+        .notes-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+        .search-box { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; color: var(--ink-soft); }
+        .search-input { flex: 1; border: none; outline: none; background: transparent; font-family: var(--ios-font); font-size: 14px; color: var(--ink); }
+        .search-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
+        .view-toggle-btn { flex-shrink: 0; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+        .save-toast { position: fixed; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 99999; border-radius: 14px; padding: 12px 14px; font-family: var(--ios-font); font-size: 13px; font-weight: 600; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,0.25); animation: saveToastIn 0.2s ease-out; }
+        .save-toast.ok { background: var(--sage-dark); color: #fff; }
+        .save-toast.error { background: #B3261E; color: #fff; }
+        @keyframes saveToastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .snackbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }

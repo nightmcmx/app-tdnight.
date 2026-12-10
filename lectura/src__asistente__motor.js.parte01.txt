@@ -1,0 +1,110 @@
+// TDNight · Asistente — MOTOR (capa 1 + enlace con capa 2). 100 % local: sin red, sin LLM.
+// Entrada: texto o acción de botón. Salida: { texto, botones[], deshacer?, abrirAuto?, crisis?, privado? }.
+// env = { ahora(), notas:{lista(), mutar(fn)}, abrir(tab), toast(ok, texto), programar?(aviso), cancelar?(id) }
+import { analiza, decide, categoriaDe, valorAnimo } from "./intenciones";
+import { normaliza, dinero } from "./texto";
+import { etiquetaFecha } from "./fechas";
+import * as D from "./datos";
+import { detectaCrisis, preguntaMedica, TEXTO_ALTA, TEXTO_MEDIA, TEXTO_MEDICO, botonesCrisis } from "./seguridad";
+import { F } from "./frases";
+import { microPaso, planDeHoy, ID_RECORDATORIOS } from "./proactivo";
+import { clasificaTarea, ETIQUETA_NOTA } from "./online/tareas";
+import { categoriasReferidas, construirContexto, CATEGORIAS } from "./online/privacidad";
+
+const EMO = { 1: "😞", 2: "😕", 3: "😐", 4: "🙂", 5: "😄" };
+const ANIMO_TXT = { 1: "muy mal", 2: "mal", 3: "normal", 4: "bien", 5: "muy bien" };
+const ETQ = {
+  nota: "📝 Anotar una nota", captura: "💡 Capturar una idea", tarea: "✅ Agregar una tarea", gasto: "💸 Registrar un gasto", ingreso: "💵 Registrar un ingreso",
+  saldo: "💰 Ver mi saldo", animo: "🙂 Registrar mi ánimo", calma: "🌿 Ir a Calma", arrancar: "🚀 Ayuda para arrancar", ahora: "👉 ¿Qué hago ahora?", plan: "📅 Plan de hoy",
+  medicamento: "💊 Marcar medicamento", comida: "🍽️ Marcar comida", pend_musica: "🎵 Pendientes de música", pend_uni: "🎓 Pendientes de la escuela", pendientes: "📋 Mis pendientes",
+  recordar: "⏰ Crear recordatorio", borrar: "🗑️ Borrar algo", deshacer: "↩️ Deshacer", ayuda: "❓ Qué puedes hacer",
+};
+const POR_DEFECTO = ["ahora", "nota", "gasto"];
+const TAB_NOMBRE = { calma: "Calma", salud: "Salud", finanzas: "Finanzas", musica: "Música", universidad: "Universidad", arranque: "Arrancar", inicio: "Inicio" };
+const cap = (s) => { const t = String(s || "").trim(); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+const corta = (s, n = 40) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+
+export function etiquetaNota(norm) {
+  if (/\btiktok/.test(norm)) return "Tiktoks";
+  if (/\bcarta\b.*\bfer\b|\bfer\b.*\bcarta\b/.test(norm)) return "Cartas para Fer";
+  if (/\b(te amo|te quiero|romantic|regalo para fer|cita con fer)/.test(norm)) return "Cosas Románticas";
+  if (/\b(cancion|rola|letra|beat|verso|estribillo|coro|melodia|acordes)\b/.test(norm)) return "Canciones";
+  if (/\b(escuela|clase|profe|maestro|examen|materia|universidad|apuntes)\b/.test(norm)) return "Escuela";
+  return "";
+}
+const QUITA_NOTA = /^\s*(?:por favor\s*)?(?:anota(?:me)?|apunta(?:me)?|guarda(?:me)?|escribe(?:me)?|toma nota|crea(?: una)? nota|haz(?: una)? nota|agrega(?: una)? nota|nota|captura|capturar|apunta esto|anota esto)\s*(?:de|sobre|esto|esta idea|la idea)?\s*(?:que|:|-|—)?\s*/i;
+const QUITA_IDEA = /^\s*(?:se me (?:ocurri[oó]|ocurre|vino)(?: una idea)?|tengo una idea|una idea|idea)\s*(?:de|que|para|:|-|—)?\s*/i;
+const QUITA_TAREA = /^\s*(?:por favor\s*)?(?:(?:agrega(?:r)?|a[ñn]ade|crea|anota|apunta)(?:me)?\s*(?:una|un|la|el)?\s*(?:tarea|pendiente)?\s*(?:nueva|nuevo)?\s*(?:de|para|que|:)?\s*)?(?:(?:tengo que|debo|hay que|me falta(?:n)?|necesito|tenemos|tengo(?: un| una| el| la)?)\s*)?/i;
+const QUITA_REC = /^\s*(?:por favor\s*)?(?:recu[eé]rdame|av[ií]same|recordarme|ponme (?:un )?recordatorio|crea (?:un )?recordatorio|recordatorio)\s*(?:de|que|a|para|:)?\s*/i;
+const COLA = /\s+(?:para|el|la|de|en|a|por|que|y)\s*$/i;
+
+export function crearMotor(env) {
+  const st = { turnos: [], pend: null, pila: [], seq: 0, ultimoMov: null, histOnline: [], pendOnline: null };
+  const R = (texto, botones = [], extra = {}) => ({ texto, botones, ...extra });
+  const ahora = () => (env.ahora ? env.ahora() : new Date());
+  const nombres = () => [...D.medicamentos().map((m) => m.name), ...D.cuentas().map((c) => c.name), ...D.leer(D.K.musica, []).map((p) => p.name)].filter(Boolean);
+  const ctxA = () => ({ now: ahora(), nombres: nombres(), meds: D.medicamentos().map((m) => m.name).filter(Boolean) });
+
+  // ---- Deshacer ----
+  const regDeshacer = (label, fn) => { const id = ++st.seq; st.pila.push({ id, label, fn, hecho: false }); if (st.pila.length > 15) st.pila.shift(); return id; };
+  const botonDeshacer = (id, conNombre = false) => ({ label: conNombre ? `↩️ Deshacer ${(st.pila.find((x) => x.id === id) || {}).label || ""}`.trim() : "↩️ Deshacer", accion: { t: "deshacer", id } });
+  const guardadoOk = (r, nombre) => { if (r && r.ok) { env.toast && env.toast(true, `✅ ${nombre} guardado y verificado en el dispositivo`); return null; } const e = F.errorGuardar({ que: nombre, error: (r && r.error) || "error desconocido" }); env.toast && env.toast(false, `❌ ${e}`); return R(`❌ ${e}`); };
+  async function deshacer(id) {
+    const e = id ? st.pila.find((x) => x.id === id && !x.hecho) : [...st.pila].reverse().find((x) => !x.hecho);
+    if (!e) return R(F.nadaQueDeshacer());
+    e.hecho = true; let r; try { r = await e.fn(); } catch (err) { r = { ok: false, error: err?.message }; }
+    if (r && r.ok === false) { env.toast && env.toast(false, `❌ No se pudo deshacer: ${r.error}`); return R(`❌ No se pudo deshacer: ${r.error}`); }
+    env.toast && env.toast(true, "✅ Deshecho y verificado");
+    return R(`${F.deshecho()} (${e.label})`);
+  }
+
+  // ---- Notas (viven en el estado de App) ----
+  const notasVivas = () => env.notas.lista().filter((n) => !n.trashedAt);
+  function crearNota({ title = "", body = "", label = "", type = "texto", items = [] }) {
+    const t = Date.now(); const id = Math.max(t, (st.ultimaNota || 0) + 1); st.ultimaNota = id;
+    env.notas.mutar((ns) => [{ id, title, body, color: "none", label, pinned: false, archived: false, type, items, createdAt: t, updatedAt: t, escala: "", tempo: "", beatRef: "" }, ...ns]);
+    return id;
+  }
+  const aPapelera = (id) => env.notas.mutar((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: Date.now() } : n)));
+  const sacarPapelera = (id) => env.notas.mutar((ns) => ns.map((n) => (n.id === id ? { ...n, trashedAt: null } : n)));
+
+  const preguntar = (intent, slots, falta, texto, botones = []) => { st.pend = { intent, slots, falta, turnos: 0 }; return R(texto, botones); };
+  const botonesCuentas = (lista) => lista.map((c) => ({ label: `${c.type === "efectivo" ? "💵" : c.type === "movilidad" ? "🚌" : "💳"} ${c.name}`, accion: { t: "slot", valor: c.id } }));
+
+  function resolverCuenta(f) {
+    const tarjetas = D.cuentas().filter((c) => c.id !== "efectivo");
+    for (const c of tarjetas) { const toks = normaliza(c.name).split(" ").filter((w) => w.length >= 4 && !["tarjeta", "cuenta"].includes(w)); if (toks.some((w) => f.base.includes(w))) return { id: c.id }; }
+    if (/\befectivo\b/.test(f.norm)) return { id: "efectivo" };
+    const grupo = /\bmovilidad\b/.test(f.norm) ? tarjetas.filter((c) => c.type === "movilidad") : /\b(tarjeta|debito|credito)\b/.test(f.norm) ? tarjetas.filter((c) => c.type !== "movilidad") : null;
+    if (grupo) { if (grupo.length === 1) return { id: grupo[0].id }; if (grupo.length > 1) return { ambigua: grupo }; }
+    return { id: "efectivo" };
+  }
+  const nombreCuenta = (id) => D.cuentas().find((c) => c.id === D.cuentaValida(id))?.name || "Efectivo";
+  // Si dijo "ayer"/un día pasado, el movimiento se guarda en ese día (con la hora actual); si no, ahora.
+  const fechaMov = (f) => { const d = f.fecha.date; const hoy = ahora(); if (!d || d >= isoDe(hoy)) return undefined; const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd, hoy.getHours(), hoy.getMinutes()).getTime(); };
+
+  // ===================== EJECUTORES (con huecos → preguntan) =====================
+  const EJ = {
+    async gasto(f, s) {
+      if (s.cat === undefined) s.cat = categoriaDe(f);
+      if (s.ts === undefined) s.ts = fechaMov(f);
+      if (!s.cuenta) s.cuenta = resolverCuenta(f);
+      s.monto = s.monto || f.monto; if (!s.monto) return preguntar("gasto", s, "monto", F.sinMonto());
+      if (s.cuenta.ambigua) { const op = s.cuenta.ambigua; s.cuenta = null; return preguntar("gasto", s, "cuenta", "¿De qué cuenta salió?", botonesCuentas(op)); }
+      const cuentaId = typeof s.cuenta === "string" ? s.cuenta : s.cuenta.id;
+      const r = D.agregarMovimiento("gasto", { amount: s.monto, category: s.cat || "Otro", account: cuentaId, ts: s.ts });
+      const bad = guardadoOk(r, "Gasto"); if (bad) return bad;
+      const id = regDeshacer(`gasto ${dinero(s.monto)}`, r.deshacer); st.ultimoMov = { key: r.key, id: r.item.id, turno: st.turnos.length };
+      const botones = [botonDeshacer(id)];
+      if (!s.cat) botones.push({ label: "🚌 Pasajes", accion: { t: "recat", id: r.item.id, cat: "Pasajes" } }, { label: "🛍️ Compra tonta", accion: { t: "recat", id: r.item.id, cat: "Compras tontas" } }, { label: "🚨 Urgencia", accion: { t: "recat", id: r.item.id, cat: "Urgencias" } });
+      return R(F.gasto({ monto: dinero(s.monto), cat: s.cat || "Otro", cuenta: cuentaId === "efectivo" ? "" : nombreCuenta(cuentaId) }), botones, { deshacer: id });
+    },
+    async ingreso(f, s) {
+      if (s.ts === undefined) s.ts = fechaMov(f);
+      if (!s.cuenta) s.cuenta = resolverCuenta(f);
+      s.monto = s.monto || f.monto; if (!s.monto) return preguntar("ingreso", s, "monto", F.sinMonto());
+      if (s.cuenta.ambigua) { const op = s.cuenta.ambigua; s.cuenta = null; return preguntar("ingreso", s, "cuenta", "¿A qué cuenta entró?", botonesCuentas(op)); }
+      const cuentaId = typeof s.cuenta === "string" ? s.cuenta : s.cuenta.id;
+      const fuente = (f.restOrig || f.original).match(/\b(?:de|por|del)\s+([\p{L}][\p{L}\s]{2,30})$/iu);
+      const r = D.agregarMovimiento("ingreso", { amount: s.monto, source: fuente ? cap(fuente[1].trim()) : "Ingreso", account: cuentaId, ts: s.ts });
+      const bad = guardadoOk(r, "Ingreso"); if (bad) return bad;

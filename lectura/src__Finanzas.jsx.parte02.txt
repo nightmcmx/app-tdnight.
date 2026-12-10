@@ -1,0 +1,104 @@
+            <input className="note-title-input" type="number" placeholder="Monto" value={incAmount} onChange={(e) => setIncAmount(e.target.value)} />
+            <input className="note-label-input" placeholder="Fuente (opcional)" value={incSource} onChange={(e) => setIncSource(e.target.value)} />
+            <p className="fin-hint">¿Dónde entró?</p>
+            <AccountPicker value={incAccount} onChange={setIncAccount} />
+            <button className="editor-btn primary" onClick={addIncome}>Agregar ingreso</button>
+          </div>
+
+          <div className="note-editor" style={{ marginBottom: 16 }}>
+            <p className="focus-caption" style={{ margin: 0 }}>Nuevo gasto</p>
+            <input className="note-title-input" type="number" placeholder="Monto" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} />
+            <p className="fin-hint">¿Con qué pagaste?</p>
+            <AccountPicker value={expAccount} onChange={pickExpAccount} />
+            <div className="filter-row">
+              {EXPENSE_CATEGORIES.map((cat) => (
+                <button key={cat} className={`filter-chip ${expCategory === cat ? "active" : ""}`} onClick={() => setExpCategory(cat)}>{cat}</button>
+              ))}
+            </div>
+            <button className="editor-btn primary" onClick={addExpense}>Agregar gasto</button>
+          </div>
+
+          <div className="notes-list">
+            {movements.map((m) => (
+              <div className="thought-item" key={`${m.kind}-${m.id}`}>
+                <div>
+                  {m.kind === "move" ? (
+                    <span>↔ ${m.amount.toFixed(2)} · {accName(m.from)} → {accName(m.to)}</span>
+                  ) : (
+                    <>
+                      <span>{m.kind === "in" ? "+" : "-"}${m.amount.toFixed(2)} · {m.kind === "in" ? m.source : m.category}</span>
+                      <div className="note-time">
+                        <select className="fin-select" value={validAcc(m.account)} onChange={(e) => reassign(m.kind, m.id, e.target.value)}>
+                          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                        </select>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <button onClick={() => (m.kind === "in" ? removeIncome(m.id) : m.kind === "out" ? removeExpense(m.id) : removeTransfer(m.id))} aria-label="Eliminar"><Trash2 size={15} /></button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {finView === "cuentas" && (
+        <>
+          <div className="note-editor" style={{ marginBottom: 16 }}>
+            <p className="focus-caption" style={{ margin: 0 }}>Agregar tarjeta</p>
+            <div className="filter-row">
+              {CARD_TYPES.map((t) => (
+                <button key={t.id} className={`filter-chip ${cardType === t.id ? "active" : ""}`} onClick={() => setCardType(t.id)}>{t.emoji} {t.label}</button>
+              ))}
+            </div>
+            <input className="note-label-input" placeholder={cardType === "movilidad" ? "Nombre (ej. Movilidad Metro)" : "Nombre (ej. Débito)"} value={cardName} onChange={(e) => setCardName(e.target.value)} />
+            <button className="editor-btn primary" onClick={addCard}>Agregar tarjeta</button>
+          </div>
+
+          {cardMsg && <p className="fin-hint" style={{ marginBottom: 10, color: "var(--coral)" }}>{cardMsg}</p>}
+          <div className="notes-list" style={{ marginBottom: 16 }}>
+            {accounts.map((a) => (
+              <div className="thought-item" key={a.id} style={{ alignItems: "center" }}>
+                <span>{accEmoji(a)} {a.name} · {money(balanceOf(a.id))}</span>
+                {a.type !== "efectivo" && <button onClick={() => removeCard(a.id)} aria-label="Quitar tarjeta"><Trash2 size={15} /></button>}
+              </div>
+            ))}
+          </div>
+
+          <div className="note-editor">
+            <p className="focus-caption" style={{ margin: 0 }}>Mover dinero entre cuentas</p>
+            <p className="fin-hint">Ej. recargar la tarjeta de movilidad con efectivo. No cuenta como gasto.</p>
+            <p className="fin-hint">De:</p>
+            <AccountPicker value={trFrom} onChange={setTrFrom} />
+            <p className="fin-hint">A:</p>
+            <AccountPicker value={trTo} onChange={setTrTo} />
+            <input className="note-title-input" type="number" placeholder="Monto" value={trAmount} onChange={(e) => setTrAmount(e.target.value)} />
+            <button className="editor-btn primary" onClick={addTransfer}><ArrowLeftRight size={15} style={{ marginRight: 6 }} /> Mover dinero</button>
+            {trMsg && <p className="fin-hint">{trMsg}</p>}
+          </div>
+          <p className="fin-hint" style={{ marginTop: 12 }}>Si ya tienes dinero en una tarjeta, regístralo como un <b>ingreso</b> a esa cuenta (ej. "Saldo inicial") en Movimientos.</p>
+        </>
+      )}
+
+      {finView === "calculadora" && (
+        <div className="note-editor">
+          <input
+            className="note-title-input"
+            placeholder="Ej. 1200*2 - 350"
+            value={calcInput}
+            onChange={(e) => setCalcInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") evalCalc(); }}
+          />
+          <button className="editor-btn primary" onClick={evalCalc}>Calcular</button>
+          {calcResult !== null && <p className="math-question" style={{ textAlign: "center" }}>{calcResult}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+export const FINANZAS_CSS = `
+        .fin-select { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; font-size: 11px; font-family: 'Sora', sans-serif; color: var(--ink-soft); }
+        .fin-tag { margin-left: 8px; font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft); }
+        .fin-hint { font-size: 12px; color: var(--ink-soft); margin: 0; line-height: 1.55; }
+`;

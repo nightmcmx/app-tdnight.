@@ -1,0 +1,161 @@
+      setCopyMsg("No se pudo copiar automáticamente.");
+    }
+  };
+
+  const HelpBar = () => (
+    <button className="calma-big help" style={{ marginBottom: 14 }} onClick={() => setView("ayuda")}>
+      <LifeBuoy size={20} />
+      <span><b>Necesito ayuda ahora</b><span className="sub">Líneas de apoyo y personas de confianza</span></span>
+    </button>
+  );
+
+  return (
+    <>
+      <button className="game-back" onClick={view === "inicio" ? onBack : () => setView("inicio")}>
+        <ArrowLeft size={15} /> {view === "inicio" ? "Inicio" : "Calma"}
+      </button>
+
+      {view === "inicio" && (
+        <>
+          <p className="greeting">Calma</p>
+          <p className="subline">Para cuando el día se pone pesado. Un paso a la vez, sin presión.</p>
+
+          <button className="calma-big help" onClick={() => setView("ayuda")}>
+            <LifeBuoy size={22} />
+            <span><b>Necesito ayuda ahora</b><span className="sub">Si sientes que no puedes más o piensas en hacerte daño</span></span>
+          </button>
+          <button className="calma-big" onClick={() => { setAnxTab("respirar"); setView("ansiedad"); }}>
+            <Wind size={22} />
+            <span><b>Tengo ansiedad o una crisis</b><span className="sub">Respirar, aterrizar y calmarme</span></span>
+          </button>
+          <button className="calma-big" onClick={() => setView("bajon")}>
+            <CloudRain size={22} />
+            <span><b>Estoy en un bajón</b><span className="sub">Lo mínimo de hoy y pasos pequeños</span></span>
+          </button>
+          <button className="calma-big" onClick={() => setView("registro")}>
+            <ListChecks size={22} />
+            <span><b>Registrar un episodio</b><span className="sub">Para entenderme y mostrárselo a mi terapeuta</span></span>
+          </button>
+          <button className="calma-big" onClick={() => setView("plan")}>
+            <Heart size={22} />
+            <span><b>Mi plan personal</b><span className="sub">Mis señales, lo que me ayuda y mis contactos</span></span>
+          </button>
+          <p className="calma-hint" style={{ marginTop: 6 }}>Esta sección acompaña, pero no reemplaza a tu terapeuta o psiquiatra. Si puedes, cuéntales cómo te ha ido con tus episodios.</p>
+        </>
+      )}
+
+      {view === "ayuda" && (
+        <>
+          <p className="greeting">No estás solo/a</p>
+          <div className="calma-hero">Lo que sientes importa. Pedir ayuda es una forma válida de cuidarte, y no tienes que pasar esto sin compañía.</div>
+          <a className="calma-call" href={`tel:${CRISIS_LINE.tel}`}><Phone size={17} /> {CRISIS_LINE.name} · {CRISIS_LINE.label}</a>
+          <p className="calma-hint" style={{ marginBottom: 10 }}>Gratuita y las 24 horas, según la Secretaría de Salud. Si el botón no marca, escribe el número tú mismo/a.</p>
+          <a className="calma-call danger" href="tel:911"><Phone size={17} /> Emergencias · 911</a>
+          <p className="calma-hint" style={{ marginBottom: 14 }}>Si estás en peligro inmediato, llama al 911.</p>
+
+          {plan.contacts.length > 0 && (
+            <>
+              <p className="focus-caption" style={{ margin: "0 0 8px" }}><b>Personas de confianza</b></p>
+              {plan.contacts.map((c) => (
+                <a key={c.id} className="calma-call alt" href={`tel:${String(c.phone).replace(/[^\d+]/g, "")}`}><Phone size={17} /> {c.name} · {c.phone}</a>
+              ))}
+            </>
+          )}
+          {plan.contacts.length === 0 && (
+            <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)", marginBottom: 14, width: "100%" }} onClick={() => setView("plan")}>Agregar personas de confianza</button>
+          )}
+
+          <div className="note-editor">
+            <p className="focus-caption" style={{ margin: 0 }}><b>Mientras llega la ayuda</b></p>
+            <p className="calma-hint">1. Dile a alguien cerca que no estás bien, o llama a alguien de tu lista.</p>
+            <p className="calma-hint">2. Aleja de ti lo que podrías usar para hacerte daño.</p>
+            <p className="calma-hint">3. Quédate en un lugar con gente o cerca de alguien.</p>
+            <p className="calma-hint">4. Respira despacio: el aire sale más lento de lo que entra.</p>
+            <button className="editor-btn primary" onClick={() => { setAnxTab("respirar"); setView("ansiedad"); }}>Ir a respirar</button>
+          </div>
+        </>
+      )}
+
+      {view === "ansiedad" && (
+        <>
+          <p className="greeting">Vamos despacio</p>
+          <p className="subline">Estás a salvo en este momento. Elige una cosa y hazla.</p>
+          <div className="subtab-row">
+            <button className={`subtab-btn ${anxTab === "respirar" ? "active" : ""}`} onClick={() => setAnxTab("respirar")}>Respirar</button>
+            <button className={`subtab-btn ${anxTab === "aterrizar" ? "active" : ""}`} onClick={() => setAnxTab("aterrizar")}>Aterrizar</button>
+            <button className={`subtab-btn ${anxTab === "calmarme" ? "active" : ""}`} onClick={() => setAnxTab("calmarme")}>Calmarme</button>
+          </div>
+          {anxTab === "respirar" && <BreathingGuide />}
+          {anxTab === "aterrizar" && <GroundingGuide />}
+          {anxTab === "calmarme" && (
+            <div className="breath-wrap">
+              <div className="calma-hero" style={{ textAlign: "center", fontSize: 17, width: "100%", boxSizing: "border-box" }}>{phrase}</div>
+              <button className="editor-btn ghost" onClick={() => setPhrase((p) => pickRandom(CALM_PHRASES.filter((x) => x !== p)))}>Otra frase</button>
+              <div className="note-editor" style={{ width: "100%", boxSizing: "border-box" }}>
+                <p className="focus-caption" style={{ margin: 0 }}><b>Con el cuerpo</b></p>
+                <p className="calma-hint">• Suelta la mandíbula y baja los hombros.</p>
+                <p className="calma-hint">• Apoya bien los pies en el piso y siente que te sostiene.</p>
+                <p className="calma-hint">• Toma agua despacio, un sorbo a la vez.</p>
+                <p className="calma-hint">• Si puedes, sal a la ventana o a la puerta a que te dé el aire.</p>
+              </div>
+              {plan.helps.length > 0 && (
+                <div className="note-editor" style={{ width: "100%", boxSizing: "border-box" }}>
+                  <p className="focus-caption" style={{ margin: 0 }}><b>Lo que a mí me ayuda</b></p>
+                  {plan.helps.map((h, i) => <p key={`${i}-${h}`} className="calma-hint">• {h}</p>)}
+                </div>
+              )}
+            </div>
+          )}
+          <button className="calma-big help" style={{ marginTop: 14 }} onClick={() => setView("ayuda")}>
+            <LifeBuoy size={20} />
+            <span><b>Siento que no puedo más</b><span className="sub">Ver líneas de apoyo y mis contactos</span></span>
+          </button>
+          <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)", width: "100%" }} onClick={() => { setEpType("ansiedad"); setView("registro"); }}>Ya pasó: registrarlo</button>
+        </>
+      )}
+
+      {view === "bajon" && (
+        <>
+          <p className="greeting">Hoy toca ir suave</p>
+          <div className="calma-hero">{kind}</div>
+          <HelpBar />
+
+          <p className="focus-caption" style={{ margin: "0 0 8px" }}><b>Lo mínimo de hoy</b> · {minCount} de {LOW_MINIMUM.length}</p>
+          {LOW_MINIMUM.map((m) => (
+            <button key={m.id} className={`calma-check ${minDone[m.id] ? "done" : ""}`} onClick={() => setMinDone((d) => ({ ...d, [m.id]: !d[m.id] }))}>
+              <span className="calma-box">{minDone[m.id] ? <Check size={14} /> : null}</span>
+              <span>{m.label}</span>
+            </button>
+          ))}
+          <p className="calma-hint" style={{ marginBottom: 16 }}>{minCount === 0 ? "Con una sola ya cuenta." : "Cada una cuenta. Lo estás haciendo."}</p>
+
+          <div className="note-editor" style={{ marginBottom: 14 }}>
+            <p className="focus-caption" style={{ margin: 0 }}><b>Un paso pequeñito</b></p>
+            <div className="calma-hero" style={{ marginBottom: 0 }}>{tiny}</div>
+            <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)" }} onClick={() => setTiny((t) => pickRandom(TINY_STEPS.filter((x) => x !== t)))}>Otro paso</button>
+          </div>
+
+          {plan.helps.length > 0 && (
+            <div className="note-editor" style={{ marginBottom: 14 }}>
+              <p className="focus-caption" style={{ margin: 0 }}><b>Lo que a mí me ayuda</b></p>
+              {plan.helps.map((h, i) => <p key={`${i}-${h}`} className="calma-hint">• {h}</p>)}
+            </div>
+          )}
+          {plan.reasons.length > 0 && (
+            <div className="note-editor" style={{ marginBottom: 14 }}>
+              <p className="focus-caption" style={{ margin: 0 }}><b>Lo que me importa</b></p>
+              {plan.reasons.map((h, i) => <p key={`${i}-${h}`} className="calma-hint">• {h}</p>)}
+            </div>
+          )}
+          <button className="editor-btn" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)", width: "100%" }} onClick={() => { setEpType("bajon"); setView("registro"); }}>Registrar cómo me siento</button>
+        </>
+      )}
+
+      {view === "registro" && (
+        <>
+          <p className="greeting">Registrar un episodio</p>
+          <p className="subline">Anotarlo ayuda a ver patrones y a explicárselo a tu terapeuta.</p>
+          <div className="note-editor" style={{ marginBottom: 16 }}>
+            <p className="focus-caption" style={{ margin: 0 }}>¿Qué fue?</p>
+            <div className="filter-row">
+              {EPISODE_TYPES.map((t) => (

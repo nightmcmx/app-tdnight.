@@ -1,0 +1,221 @@
+      const c = i % 9;
+      const mask = ~(rows[r] | cols[c] | boxes[((r / 3) | 0) * 3 + ((c / 3) | 0)]) & 0x3fe;
+      let n = 0;
+      for (let m = mask; m; m &= m - 1) n++;
+      if (n < bestN) { best = i; bestMask = mask; bestN = n; if (n <= 1) break; }
+    }
+    if (best === -1) { count++; if (!solution) solution = work.slice(); return; }
+    if (bestN === 0) return;
+    const r = (best / 9) | 0;
+    const c = best % 9;
+    const b = ((r / 3) | 0) * 3 + ((c / 3) | 0);
+    const vals = [];
+    for (let v = 1; v <= 9; v++) if (bestMask & (1 << v)) vals.push(v);
+    const order = randomize ? shuffleArray(vals) : vals;
+    for (const v of order) {
+      const bit = 1 << v;
+      work[best] = v; rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
+      rec();
+      work[best] = 0; rows[r] &= ~bit; cols[c] &= ~bit; boxes[b] &= ~bit;
+      if (count >= limit) return;
+    }
+  };
+  rec();
+  return { count, solution };
+}
+
+// Crea un sudoku con UNA sola solución quitando casillas una por una.
+function makeSudoku(clues) {
+  const solution = sudokuSolve(new Array(81).fill(0), 1, true).solution;
+  const puzzle = solution.slice();
+  const order = shuffleArray(Array.from({ length: 81 }, (_, i) => i));
+  let filled = 81;
+  for (const i of order) {
+    if (filled <= clues) break;
+    const saved = puzzle[i];
+    puzzle[i] = 0;
+    if (sudokuSolve(puzzle, 2, false).count === 1) filled--;
+    else puzzle[i] = saved;
+  }
+  return { puzzle, solution };
+}
+
+// Pone un número en una casilla y limpia ese número de las notas vecinas.
+function sudokuPlace(g, i, n) {
+  const values = g.values.slice();
+  const notes = g.notes.slice();
+  values[i] = n;
+  notes[i] = 0;
+  if (n === g.solution[i]) {
+    const r = (i / 9) | 0;
+    const c = i % 9;
+    for (let k = 0; k < 81; k++) {
+      const kr = (k / 9) | 0;
+      const kc = k % 9;
+      if (kr === r || kc === c || (((kr / 3) | 0) === ((r / 3) | 0) && ((kc / 3) | 0) === ((c / 3) | 0))) notes[k] &= ~(1 << n);
+    }
+  }
+  return { ...g, values, notes, done: values.every((v, k) => v === g.solution[k]) };
+}
+
+function SudokuGame() {
+  const d = getDifficulty();
+  const saveKey = `tdnight_sudoku_game_d${d}`;
+  const fresh = () => {
+    const { puzzle, solution } = makeSudoku(SUDOKU_CLUES[d]);
+    return { puzzle, solution, values: puzzle.slice(), notes: new Array(81).fill(0), mistakes: 0, hints: 0, elapsed: 0, done: false };
+  };
+  const [game, setGame] = useState(() => {
+    const s = loadLocal(saveKey, null);
+    const ok = s && !s.done && [s.puzzle, s.solution, s.values, s.notes].every((a) => Array.isArray(a) && a.length === 81);
+    return ok ? s : fresh();
+  });
+  const [selected, setSelected] = useState(null);
+  const [noteMode, setNoteMode] = useState(false);
+  const [bestMs, setBestMs] = useBest("sudoku", null);
+
+  useEffect(() => { saveLocal(saveKey, game); }, [game, saveKey]);
+
+  useEffect(() => {
+    if (game.done) return undefined;
+    const id = setInterval(() => setGame((g) => ({ ...g, elapsed: g.elapsed + 1 })), 1000);
+    return () => clearInterval(id);
+  }, [game.done]);
+
+  useEffect(() => {
+    if (!game.done) return;
+    const score = game.elapsed + game.hints * 30; // cada pista suma 30 s
+    setBestMs((b) => (b === null || b === undefined ? score : Math.min(b, score)));
+  }, [game.done]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fmt = (s) => (s === null || s === undefined ? "—" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
+
+  const enter = (n) => {
+    if (selected === null || game.done) return;
+    const i = selected;
+    setGame((g) => {
+      if (g.puzzle[i] !== 0 || g.values[i] === g.solution[i]) return g;
+      if (noteMode) {
+        const values = g.values.slice();
+        const notes = g.notes.slice();
+        values[i] = 0;
+        notes[i] ^= 1 << n;
+        return { ...g, values, notes };
+      }
+      if (g.values[i] === n) return g;
+      const next = sudokuPlace(g, i, n);
+      if (n !== g.solution[i]) next.mistakes = g.mistakes + 1;
+      return next;
+    });
+  };
+
+  const erase = () => {
+    if (selected === null || game.done) return;
+    const i = selected;
+    setGame((g) => {
+      if (g.puzzle[i] !== 0 || g.values[i] === g.solution[i]) return g;
+      const values = g.values.slice();
+      const notes = g.notes.slice();
+      values[i] = 0;
+      notes[i] = 0;
+      return { ...g, values, notes };
+    });
+  };
+
+  const hint = () => {
+    if (game.done || game.hints >= 3) return;
+    const needs = (k) => game.puzzle[k] === 0 && game.values[k] !== game.solution[k];
+    let i = selected;
+    if (i === null || !needs(i)) {
+      const pending = [];
+      for (let k = 0; k < 81; k++) if (needs(k)) pending.push(k);
+      if (!pending.length) return;
+      i = pickRandom(pending);
+    }
+    setSelected(i);
+    setGame((g) => ({ ...sudokuPlace(g, i, g.solution[i]), hints: g.hints + 1 }));
+  };
+
+  const restart = () => { setGame(fresh()); setSelected(null); setNoteMode(false); };
+
+  const selVal = selected !== null ? game.values[selected] : 0;
+  const selRow = selected !== null ? (selected / 9) | 0 : -1;
+  const selCol = selected !== null ? selected % 9 : -1;
+  const placed = (n) => game.values.reduce((acc, v, k) => acc + (v === n && game.solution[k] === n ? 1 : 0), 0);
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Sudoku</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Llena la cuadrícula para que cada fila, columna y cuadro de 3×3 tenga del 1 al 9. Tu avance se guarda solo.</p>
+      <div className="game-score-row">
+        <span>Tiempo <b>{fmt(game.elapsed)}</b></span>
+        <span>Errores <b>{game.mistakes}</b></span>
+        <span>Mejor <b>{fmt(bestMs)}</b></span>
+      </div>
+      <div className="sdk-board">
+        {game.values.map((v, k) => {
+          const r = (k / 9) | 0;
+          const c = k % 9;
+          const given = game.puzzle[k] !== 0;
+          const wrong = v !== 0 && v !== game.solution[k];
+          const isSel = selected === k;
+          const peer = selected !== null && !isSel && (r === selRow || c === selCol || (((r / 3) | 0) === ((selRow / 3) | 0) && ((c / 3) | 0) === ((selCol / 3) | 0)));
+          const same = selected !== null && !isSel && selVal !== 0 && v === selVal;
+          const cls = ["sdk-cell", given ? "given" : "", wrong ? "wrong" : "", isSel ? "sel" : same ? "same" : peer ? "peer" : "", c % 3 === 2 && c < 8 ? "r" : "", r % 3 === 2 && r < 8 ? "b" : ""].join(" ");
+          return (
+            <button key={k} className={cls} onClick={() => setSelected(k)} aria-label={`Fila ${r + 1}, columna ${c + 1}`}>
+              {v !== 0 ? v : game.notes[k] ? (
+                <span className="sdk-notes">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <span key={n}>{game.notes[k] & (1 << n) ? n : ""}</span>)}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      {!game.done ? (
+        <>
+          <div className="sdk-tools">
+            <button className={`sdk-tool ${noteMode ? "active" : ""}`} onClick={() => setNoteMode((m) => !m)}><Pencil size={15} /> Notas {noteMode ? "sí" : "no"}</button>
+            <button className="sdk-tool" onClick={erase}><Eraser size={15} /> Borrar</button>
+            <button className="sdk-tool" onClick={hint} disabled={game.hints >= 3}><Lightbulb size={15} /> Pista {3 - game.hints}</button>
+          </div>
+          <div className="sdk-pad">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+              <button key={n} className="sdk-num" onClick={() => enter(n)} disabled={placed(n) >= 9}>{n}</button>
+            ))}
+          </div>
+          <p className="focus-caption">{selected === null ? "Toca una casilla para empezar" : noteMode ? "Modo notas: marca posibles números" : "Elige un número"}</p>
+          <button className="sdk-new" onClick={restart}>Nuevo sudoku</button>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>¡Sudoku completo en <b>{fmt(game.elapsed)}</b>! {game.hints > 0 ? `Usaste ${game.hints} pista(s), que suman ${game.hints * 30} s.` : "Sin pistas, bien hecho."}</p>
+          <button className="play-again-btn" onClick={restart}>Jugar otro</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===================================================================
+// CATÁLOGO
+// ===================================================================
+export const GAME_CATEGORIES = [
+  { id: "memoria", title: "Memoria" },
+  { id: "atencion", title: "Atención y control" },
+  { id: "logica", title: "Velocidad y lógica" },
+  { id: "relax", title: "Para distraerte" },
+];
+
+export const GAMES = [
+  { id: "secuencia", title: "Secuencia", subtitle: "memoria de corto plazo", Icon: Brain, category: "memoria", Component: SequenceGame },
+  { id: "parejas", title: "Memoria de parejas", subtitle: "memoria visual", Icon: LayoutGrid, category: "memoria", Component: PairsGame },
+  { id: "flash", title: "Cuenta regresiva", subtitle: "memoria numérica", Icon: Hash, category: "memoria", Component: FlashNumberGame },
+  { id: "digitos", title: "Secuencia numérica", subtitle: "memoria de trabajo", Icon: Puzzle, category: "memoria", Component: DigitSpanGame },
+  { id: "camino", title: "Camino de luz", subtitle: "memoria espacial", Icon: Sparkles, category: "memoria", Component: PathGame },
+  { id: "colores", title: "Memoria de colores", subtitle: "memoria visual", Icon: Palette, category: "memoria", Component: ColorMemoryGame },
+  { id: "palabra", title: "Palabra escondida", subtitle: "lenguaje y memoria", Icon: Type, category: "memoria", Component: WordGame },
+  { id: "nback", title: "Memoria en movimiento", subtitle: "memoria de trabajo (N-back)", Icon: Layers, category: "memoria", Component: NBackGame },
+  { id: "enfoqueRapido", title: "Enfoque rápido", subtitle: "atención y concentración", Icon: Eye, category: "atencion", Component: FocusGame },

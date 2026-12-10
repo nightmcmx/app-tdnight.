@@ -1,0 +1,159 @@
+      <p className="dz-hint">{wave ? "Todo reventado. Se renueva solo ✨" : left === POP_ROWS * POP_COLS ? "Sin puntos ni prisa: toca y revienta." : `Faltan ${left}. Puedes volver a tocar para “despoppear”.`}</p>
+    </div>
+  );
+}
+
+// ===================================================================
+// 5) APAGA LAS LUCES
+// ===================================================================
+const LIGHT_K = [4, 7, 10];
+function LightsGame() {
+  const [, , d] = useBestScore("luces", true);
+  const [puzzle, setPuzzle] = useState(() => scrambleLights(LIGHT_K[d]));
+  const [grid, setGrid] = useState(puzzle.grid);
+  const [moves, setMoves] = useState(0);
+  const [mine, setMine] = useState([]); // casillas que he tocado un número impar de veces
+  const [hint, setHint] = useState(null);
+  const [best, report] = useBestScore("luces", true);
+  const won = grid.every((x) => !x);
+  const fresh = () => { const p = scrambleLights(LIGHT_K[d]); setPuzzle(p); setGrid(p.grid); setMoves(0); setMine([]); setHint(null); };
+  const tap = (i) => {
+    if (won) return;
+    const g = pressLights(grid, i);
+    setGrid(g); setMoves(moves + 1); setHint(null);
+    setMine(mine.includes(i) ? mine.filter((x) => x !== i) : [...mine, i]);
+    if (g.every((x) => !x)) report(moves + 1);
+  };
+  const giveHint = () => {
+    const need = puzzle.solution.filter((i) => !mine.includes(i)).concat(mine.filter((i) => !puzzle.solution.includes(i)));
+    if (need.length) setHint(need[0]);
+  };
+  return (
+    <div className="game-stage">
+      <div className="game-score-row"><span>Movimientos <b>{moves}</b></span><span>Mejor <b>{best || "—"}</b></span></div>
+      <div className="dz-lights">
+        {grid.map((on, i) => (<button key={i} className={`dz-light ${on ? "on" : ""} ${hint === i ? "hint" : ""}`} onClick={() => tap(i)} aria-label={`Luz ${i + 1} ${on ? "encendida" : "apagada"}`} />))}
+      </div>
+      <p className="dz-hint">Cada toque cambia esa luz y sus vecinas. Apágalas todas.</p>
+      <div className="cl-row"><button className="cl-btn" onClick={giveHint} disabled={won}><Lightbulb size={14} /> Pista</button><button className="cl-btn" onClick={fresh}><RotateCcw size={14} /> Nuevo</button></div>
+      {won && (<div className="game-result"><b className="dz-big">¡Todo apagado! 🌙</b><p>{moves} movimientos.</p><button className="play-again-btn" onClick={fresh}>Otro tablero</button></div>)}
+    </div>
+  );
+}
+
+// ===================================================================
+// 6) TORRE DE BLOQUES
+// ===================================================================
+function TowerGame() {
+  const W = 300; const H = 420; const BH = 22;
+  const canvasRef = useRef(null);
+  const g = useRef(null);
+  const raf = useRef(null);
+  const [phase, setPhase] = useState("ready");
+  const [score, setScore] = useState(0);
+  const [best, report, d] = useBestScore("torre");
+  const init = () => ({ blocks: [{ x: 90, w: 120 }], cur: { x: 0, w: 120, dir: 1 }, perfects: 0, speed: 2 + d * 0.5, last: 0 });
+  const draw = () => {
+    const c = canvasRef.current; if (!c || !g.current) return; const ctx = c.getContext("2d"); const s = g.current;
+    ctx.fillStyle = "#14082b"; ctx.fillRect(0, 0, W, H);
+    const levels = s.blocks.length; const shift = Math.max(0, (levels - 11) * BH);
+    const y = (i) => H - (i + 1) * BH + shift;
+    s.blocks.forEach((b, i) => { ctx.fillStyle = `hsl(${(262 + i * 9) % 360}, 72%, ${48 + (i % 5) * 3}%)`; ctx.fillRect(b.x, y(i), b.w, BH - 2); });
+    if (phase === "playing") { ctx.fillStyle = `hsl(${(262 + levels * 9) % 360}, 80%, 66%)`; ctx.fillRect(s.cur.x, y(levels), s.cur.w, BH - 2); }
+  };
+  const start = () => { g.current = init(); setScore(0); setPhase("playing"); };
+  useEffect(() => {
+    if (phase !== "playing") { draw(); return undefined; }
+    let last = performance.now();
+    const loop = (t) => {
+      const s = g.current; const dt = Math.min(40, t - last) / 16.67; last = t;
+      s.cur.x += s.cur.dir * s.speed * dt;
+      if (s.cur.x <= 0) { s.cur.x = 0; s.cur.dir = 1; } else if (s.cur.x + s.cur.w >= W) { s.cur.x = W - s.cur.w; s.cur.dir = -1; }
+      draw(); raf.current = requestAnimationFrame(loop);
+    };
+    raf.current = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf.current);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drop = () => {
+    if (phase === "ready") { start(); return; }
+    if (phase !== "playing") return;
+    const s = g.current; const prev = s.blocks[s.blocks.length - 1];
+    const r = dropBlock(prev, s.cur);
+    if (!r.ok) { cancelAnimationFrame(raf.current); report(s.blocks.length - 1); setPhase("over"); return; }
+    s.blocks.push(r.block);
+    s.cur = { x: s.cur.dir > 0 ? 0 : W - r.block.w, w: r.block.w, dir: s.cur.dir > 0 ? 1 : -1 };
+    s.speed = Math.min(6.5, s.speed + 0.12);
+    setScore(s.blocks.length - 1);
+    draw();
+  };
+  return (
+    <div className="game-stage">
+      <div className="game-score-row"><span>Pisos <b>{score}</b></span><span>Récord <b>{Math.max(best, score)}</b></span></div>
+      <div className="canvas-wrap" onPointerDown={drop} role="button" aria-label="Soltar bloque" tabIndex={0} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") drop(); }}>
+        <canvas ref={canvasRef} width={W} height={H} className="game-canvas" />
+        {phase !== "playing" && (
+          <div className="canvas-overlay">
+            <b className="dz-big">{phase === "over" ? "Se cayó" : "Torre de bloques"}</b>
+            <span className="dz-hint">{phase === "over" ? `${score} pisos` : "Toca para soltar el bloque justo encima del anterior."}</span>
+            <button className="play-again-btn" onClick={(e) => { e.stopPropagation(); start(); }}>{phase === "over" ? "Otra vez" : "Empezar"}</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ===================================================================
+// 7) MANDALA PARA COLORREAR
+// ===================================================================
+const MANDALA_COLORS = ["#1E1335", "#8B5CF6", "#A78BFA", "#C4B5FD", "#FF7A9C", "#F2C879", "#7DD3FC", "#86EFAC", "#EEE7FF"];
+const emptyMandala = () => ({ center: 0, rings: MANDALA_RINGS.map((n) => Array(n).fill(0)) });
+function MandalaGame() {
+  const [m, setM] = useState(() => { const s = loadLocal("tdnight_mandala", null); return s && Array.isArray(s.rings) && s.rings.length === MANDALA_RINGS.length ? s : emptyMandala(); });
+  const [color, setColor] = useState(2);
+  const [sym, setSym] = useState(8);
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { saveLocal("tdnight_mandala", m); }, [m]);
+  const paint = (r, i) => {
+    const n = MANDALA_RINGS[r]; const rings = m.rings.map((a) => a.slice());
+    mirrorIdx(i, n, sym).forEach((k) => { rings[r][k] = color; });
+    setM({ ...m, rings });
+  };
+  const surprise = () => {
+    const rings = MANDALA_RINGS.map((n, r) => { const a = Array(n).fill(0); const step = n / 8; for (let i = 0; i < step; i++) { const c = randInt(1, MANDALA_COLORS.length - 1); for (let k = 0; k < 8; k++) a[(i + k * step) % n] = c; } return a; });
+    setM({ center: randInt(1, MANDALA_COLORS.length - 1), rings });
+  };
+  const clear = () => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 3000); return; } setM(emptyMandala()); setArmed(false); };
+  const r0 = 22; const wRing = 24;
+  return (
+    <div className="game-stage">
+      <p className="dz-hint">Toca para colorear. Con simetría, cada toque se repite alrededor. Sin puntos, sin prisa.</p>
+      <svg viewBox="0 0 300 300" className="dz-mandala" role="img" aria-label="Mandala">
+        {MANDALA_RINGS.map((n, r) => m.rings[r].map((c, i) => {
+          const a1 = (i / n) * Math.PI * 2 - Math.PI / 2; const a2 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
+          return <path key={`${r}-${i}`} d={sectorPath(150, 150, r0 + r * wRing, r0 + (r + 1) * wRing, a1, a2)} fill={MANDALA_COLORS[c]} stroke="rgba(196,181,253,0.35)" strokeWidth="0.8" data-r={r} data-i={i} onClick={() => paint(r, i)} />;
+        }))}
+        <circle cx="150" cy="150" r={r0 - 1} fill={MANDALA_COLORS[m.center]} stroke="rgba(196,181,253,0.35)" strokeWidth="0.8" data-center="1" onClick={() => setM({ ...m, center: color })} />
+      </svg>
+      <div className="cl-row">{MANDALA_COLORS.map((c, i) => (<button key={c} className={`cl-swatch ${color === i ? "on" : ""}`} style={{ background: c, border: i === 0 ? "1px dashed #6b5c8a" : undefined }} aria-label={`Color ${i}`} onClick={() => setColor(i)} />))}</div>
+      <div className="cl-row">
+        {[1, 4, 8].map((s) => (<button key={s} className={`cl-pill ${sym === s ? "on" : ""}`} onClick={() => setSym(s)}>×{s}</button>))}
+        <button className="cl-btn" onClick={surprise}>✨ Sorpresa</button>
+        <button className="cl-btn" onClick={clear}>{armed ? "¿Seguro?" : "Limpiar"}</button>
+      </div>
+    </div>
+  );
+}
+
+// ===================================================================
+export const DISTRAE_GAMES = [
+  { id: "dosmil", title: "2048", subtitle: "desliza y junta números", Icon: LayoutGrid, category: "relax", Component: Game2048 },
+  { id: "serpiente", title: "Serpiente neón", subtitle: "clásico, sin bordes que maten", Icon: Worm, category: "relax", Component: SnakeGame },
+  { id: "minas", title: "Buscaminas", subtitle: "tablero pequeño, primer toque seguro", Icon: Bomb, category: "relax", Component: MinesGame },
+  { id: "popit", title: "Pop-it", subtitle: "revienta burbujas, sin puntos", Icon: CircleDot, category: "relax", Component: PopGame },
+  { id: "luces", title: "Apaga las luces", subtitle: "rompecabezas tranquilo", Icon: Lightbulb, category: "relax", Component: LightsGame },
+  { id: "torre", title: "Torre de bloques", subtitle: "toca en el momento justo", Icon: Blocks, category: "relax", Component: TowerGame },
+  { id: "mandala", title: "Mandala", subtitle: "colorear con simetría", Icon: Flower2, category: "relax", Component: MandalaGame },
+];
+
+export const DISTRAE_CSS = `

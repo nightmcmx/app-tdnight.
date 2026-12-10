@@ -1,0 +1,278 @@
+// ===================================================================
+// TDNight — MINIJUEGOS (v. 1.0)
+// Este archivo es AUTOCONTENIDO: aquí viven TODOS los minijuegos, su CSS y
+// el selector de dificultad. App.jsx solo importa { GAMES, GAME_CATEGORIES,
+// GAMES_CSS, DifficultyPicker }. Para trabajar en juegos basta con este archivo.
+//
+// Cómo agregar un juego nuevo:
+//   1) Escribe un componente de función (usa useBest("nombre") para el récord).
+//   2) Agrégalo al arreglo GAMES de abajo (id, title, subtitle, Icon, category, Component).
+//   3) Si necesita estilos, agrégalos dentro de GAMES_CSS (al final del archivo).
+// ===================================================================
+import { useState, useEffect, useRef } from "react";
+import {
+  Brain, Eye, Calculator, LayoutGrid, Type, Hash, Search, Zap, Tag, Puzzle,
+  Sparkles, Palette, Shuffle, Moon, Droplet, Layers, Target, Pencil, Eraser, Lightbulb,
+} from "lucide-react";
+
+// ---------- Helpers (copia mínima, este archivo no depende de App.jsx) ----------
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const pickRandom = (arr) => arr[randInt(0, arr.length - 1)];
+const shuffleArray = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randInt(0, i);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+function loadLocal(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+function saveLocal(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.error(`No se pudo guardar "${key}":`, e);
+  }
+}
+function usePersistentNumber(key, initial) {
+  const [value, setValue] = useState(() => loadLocal(key, initial));
+  useEffect(() => { saveLocal(key, value); }, [value, key]);
+  return [value, setValue];
+}
+
+// ---------- Dificultad (0 = Normal, 1 = Difícil, 2 = Experto) ----------
+// Se elige en el menú de Minijuegos y se guarda. Cada juego la lee con
+// getDifficulty() y cada nivel guarda su propio récord (ver useBest).
+const DIFF_KEY = "tdnight_game_difficulty";
+export const DIFF_LABELS = ["Normal", "Difícil", "Experto"];
+let currentDifficulty = null;
+export function getDifficulty() {
+  if (currentDifficulty === null) {
+    const v = loadLocal(DIFF_KEY, 1);
+    currentDifficulty = [0, 1, 2].includes(v) ? v : 1;
+  }
+  return currentDifficulty;
+}
+export function setDifficulty(v) {
+  currentDifficulty = v;
+  saveLocal(DIFF_KEY, v);
+}
+// Récord por juego Y por dificultad. Normal conserva las claves antiguas
+// (así no se pierden los récords que ya tenías).
+function useBest(name, initial = 0) {
+  const d = getDifficulty();
+  return usePersistentNumber(d === 0 ? `unpaso_best_${name}` : `unpaso_best_${name}_d${d}`, initial);
+}
+
+export function DifficultyPicker() {
+  const [d, setD] = useState(getDifficulty);
+  const descr = [
+    "Ritmo tranquilo, como antes.",
+    "Más rápido y con más piezas. Recomendado.",
+    "Poco margen de error. Cada nivel guarda su propio récord.",
+  ];
+  return (
+    <div className="diff-picker">
+      <p className="diff-label">Dificultad</p>
+      <div className="diff-row">
+        {DIFF_LABELS.map((label, i) => (
+          <button key={label} className={`diff-chip ${d === i ? "active" : ""}`} onClick={() => { setDifficulty(i); setD(i); }}>{label}</button>
+        ))}
+      </div>
+      <p className="diff-desc">{descr[d]}</p>
+    </div>
+  );
+}
+
+// Bucle de animación para los juegos de canvas (dt = 1 por cada frame a 60fps).
+function useRaf(active, step) {
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    if (!active) return undefined;
+    let id;
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(34, now - last) / 16.667;
+      last = now;
+      stepRef.current(dt);
+      id = requestAnimationFrame(loop);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [active]);
+}
+
+// ---------- Datos para minijuegos ----------
+const TILE_COLORS = ["sage", "coral", "mist", "amber"];
+
+const EMOJI_SET = ["🍀", "🌙", "⭐", "🔥", "🌊", "🍁", "🐚", "🎈", "🌻", "🍄", "🦋", "🍉", "🎵", "🪐"];
+
+const WORD_BANK = [
+  "CALMA", "ENFOQUE", "MEMORIA", "RUTINA", "DESCANSO", "ORDEN", "CLARIDAD", "AVANCE",
+  "LOGRO", "RITMO", "PROGRESO", "PACIENCIA", "CONSTANCIA", "EQUILIBRIO", "ENERGIA",
+  "SILENCIO", "BIENESTAR", "GRATITUD", "PRESENCIA", "ENTUSIASMO", "CREATIVIDAD",
+  "DISCIPLINA", "MOTIVACION", "SERENIDAD", "CONCENTRACION", "AUTOCONTROL", "ORGANIZACION",
+  "PERSEVERANCIA", "PLANIFICACION", "TRANQUILIDAD", "AUTOESTIMA", "ATENCION",
+];
+
+const LYNX_BASES = ["#8B5CF6", "#E8825F", "#D9A441", "#A78BFA", "#B65C5C", "#5C86B6"];
+
+function shiftLightness(hex, amt) {
+  const num = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.max(0, (num >> 16) + amt));
+  const g = Math.min(255, Math.max(0, ((num >> 8) & 0xff) + amt));
+  const b = Math.min(255, Math.max(0, (num & 0xff) + amt));
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+// ===================================================================
+// MINIJUEGOS — cada uno es un componente independiente, autocontenido
+// ===================================================================
+
+function SequenceGame() {
+  const d = getDifficulty();
+  const [sequence, setSequence] = useState([]);
+  const [userPos, setUserPos] = useState(0);
+  const [showingIndex, setShowingIndex] = useState(-1);
+  const [status, setStatus] = useState("idle");
+  const [best, setBest] = useBest("secuencia", 0);
+
+  const play = async (seq) => {
+    setStatus("showing");
+    for (let i = 0; i < seq.length; i++) {
+      setShowingIndex(seq[i]);
+      await sleep(Math.max(220, 450 - d * 110));
+      setShowingIndex(-1);
+      await sleep(Math.max(90, 200 - d * 50));
+    }
+    setStatus("input");
+    setUserPos(0);
+  };
+
+  const start = () => {
+    const first = Array.from({ length: 1 + d }, () => randInt(0, 3));
+    setSequence(first);
+    play(first);
+  };
+
+  useEffect(() => { start(); }, []);
+
+  const handleTap = (idx) => {
+    if (status !== "input") return;
+    if (idx === sequence[userPos]) {
+      if (userPos + 1 === sequence.length) {
+        setBest((b) => Math.max(b, sequence.length));
+        const next = [...sequence, randInt(0, 3)];
+        setSequence(next);
+        setTimeout(() => play(next), 600);
+      } else {
+        setUserPos((p) => p + 1);
+      }
+    } else {
+      setBest((b) => Math.max(b, sequence.length - 1));
+      setStatus("ended");
+    }
+  };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Secuencia</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Repite el patrón que se ilumina.</p>
+      {status !== "ended" ? (
+        <>
+          <div className="game-score-row"><span>Nivel <b>{sequence.length}</b></span><span>Mejor <b>{best}</b></span></div>
+          <div className="tile-grid">
+            {TILE_COLORS.map((color, i) => (
+              <button
+                key={i}
+                className={`tile tile-${color} ${showingIndex === i ? "lit" : ""}`}
+                onClick={() => handleTap(i)}
+                disabled={status !== "input"}
+              />
+            ))}
+          </div>
+          <p className="focus-caption">{status === "showing" ? "Observa con calma…" : "Ahora repite tú el orden."}</p>
+        </>
+      ) : (
+        <div className="game-result">
+          <Sparkles size={26} color="var(--accent-strong)" />
+          <p>Llegaste a un nivel de <b>{best}</b>. Tu memoria de corto plazo ya trabajó.</p>
+          <button className="play-again-btn" onClick={start}>Jugar otra vez</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FocusGame() {
+  const d = getDifficulty();
+  const CHAR_PAIRS = [["N", "M"], ["E", "F"], ["3", "8"], ["O", "Q"], ["I", "T"], ["6", "9"]];
+  const [baseChar, setBaseChar] = useState("N");
+  const [oddChar, setOddChar] = useState("M");
+  const [oddIndex, setOddIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [best, setBest] = useBest("enfoqueRapido", 0);
+  const [status, setStatus] = useState("playing");
+  const [timeLeft, setTimeLeft] = useState(100);
+  const intervalRef = useRef(null);
+
+  const newRound = () => {
+    const [a, b] = pickRandom(CHAR_PAIRS);
+    const flip = Math.random() < 0.5;
+    setBaseChar(flip ? b : a);
+    setOddChar(flip ? a : b);
+    setOddIndex(randInt(0, 8));
+    setTimeLeft(100);
+  };
+
+  useEffect(() => { newRound(); }, []);
+
+  useEffect(() => {
+    if (status !== "playing") { clearInterval(intervalRef.current); return; }
+    const skill = Math.min(Math.floor((best || 0) / 5), 4);
+    const decay = Math.min(2 + d + Math.floor(score / 4) + Math.floor(skill / 2), 6 + d);
+    intervalRef.current = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= decay) {
+          clearInterval(intervalRef.current);
+          setStatus("ended");
+          setBest((b) => Math.max(b, score));
+          return 0;
+        }
+        return t - decay;
+      });
+    }, 120);
+    return () => clearInterval(intervalRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, oddIndex]);
+
+  const handleTap = (idx) => {
+    if (status !== "playing") return;
+    if (idx === oddIndex) {
+      setScore((s) => s + 1);
+      newRound();
+    } else {
+      clearInterval(intervalRef.current);
+      setBest((b) => Math.max(b, score));
+      setStatus("ended");
+    }
+  };
+
+  const restart = () => { setScore(0); setStatus("playing"); newRound(); };
+
+  return (
+    <div className="game-stage">
+      <p className="greeting" style={{ marginBottom: 0 }}>Enfoque rápido</p>
+      <p className="subline" style={{ marginBottom: 0 }}>Encuentra el símbolo distinto.</p>
+      {status !== "ended" ? (
+        <>

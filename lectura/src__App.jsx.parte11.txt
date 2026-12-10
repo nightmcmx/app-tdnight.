@@ -1,0 +1,183 @@
+                    </div>
+
+                    {noteFilter === "papelera" ? (
+                      <>
+                        {trashedNotes.length === 0 && <p className="empty-state">La papelera está vacía.</p>}
+                        {trashedNotes.length > 0 && <p className="notes-section-label">Se borran para siempre a los 30 días</p>}
+                        <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
+                          {trashedNotes.map(renderNoteCard)}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {visibleNotes.length === 0 && visibleAudios.length === 0 && <p className="empty-state">No hay notas aquí todavía.</p>}
+
+                        {pinnedNotes.length > 0 && (
+                          <>
+                            <p className="notes-section-label"><Pin size={12} /> Fijadas</p>
+                            <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
+                              {pinnedNotes.map(renderNoteCard)}
+                            </div>
+                          </>
+                        )}
+
+                        {otherNotes.length > 0 && (
+                          <>
+                            {pinnedNotes.length > 0 && <p className="notes-section-label">Otras</p>}
+                            <div className={`notes-list ${noteViewMode === "grid" ? "grid-view" : ""}`}>
+                              {otherNotes.map(renderNoteCard)}
+                            </div>
+                          </>
+                        )}
+
+                        {visibleAudios.length > 0 && (
+                          <>
+                            <p className="notes-section-label"><Mic size={12} /> Audios</p>
+                            <div className="thought-list">
+                              {visibleAudios.map((n) => (
+                                <AudioNoteItem key={n.id} nota={n} onDelete={removeAudioNote} />
+                              ))}
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </>
+                ) : noteReadMode ? (
+                  <div
+                    className="keep-read-mode"
+                    style={{ background: noteColorHex(noteDraftColor, dark) || "var(--surface)" }}
+                    onClick={() => setNoteReadMode(false)}
+                  >
+                    {noteDraftTitle && <p className="keep-read-title">{noteDraftTitle}</p>}
+                    <p className="keep-read-body">{noteDraftBody}</p>
+                    <span className="keep-read-hint">Toca la pantalla para volver a editar</span>
+                  </div>
+                ) : (
+                  <div className="keep-editor" style={{ background: noteColorHex(noteDraftColor, dark) || "var(--surface)" }}>
+                    <div className="keep-topbar">
+                      <button onClick={() => saveNote()} aria-label="Guardar y cerrar"><ArrowLeft size={19} /></button>
+                      <button className={`pin-btn ${noteDraftPinned ? "active" : ""}`} onClick={() => setNoteDraftPinned((p) => !p)} aria-label="Fijar">
+                        <Pin size={18} fill={noteDraftPinned ? "currentColor" : "none"} />
+                      </button>
+                    </div>
+
+                    <input
+                      className="keep-title-input"
+                      placeholder="Título"
+                      value={noteDraftTitle}
+                      onChange={(e) => setNoteDraftTitle(e.target.value)}
+                    />
+
+                    {!editingNoteId && !noteDraftTitle.trim() && !noteDraftBody.trim() && noteDraftItems.every((i) => !String(i.text || "").trim()) && (
+                      <div className="tpl-row">
+                        <span className="tpl-label">Empieza con una plantilla</span>
+                        <div className="tpl-chips">{LIST_TEMPLATES.map((t) => (<button key={t.id} className="tpl-chip" onClick={() => applyTemplate(t)}>{t.emoji} {t.title}</button>))}</div>
+                      </div>
+                    )}
+
+                    {noteDraftType === "texto" ? (
+                      <div className="keep-body-row">
+                        <textarea
+                          className="keep-body-input"
+                          placeholder="Escribe tu nota…"
+                          value={noteDraftBody}
+                          onChange={(e) => setNoteDraftBody(e.target.value)}
+                          rows={5}
+                        />
+                        {micSupported && (
+                          <button className={`icon-btn mic ${noteListening ? "listening" : ""}`} onClick={toggleNoteDictation} aria-label="Dictar">
+                            <Mic size={16} />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="keep-checklist-editor">
+                        {noteDraftItems.map((it) => (
+                          <div className="keep-checklist-row" key={it.id}>
+                            <input type="checkbox" checked={it.done} onChange={() => toggleDraftItemDone(it.id)} />
+                            <input
+                              className="keep-checklist-item-input"
+                              placeholder="Elemento de la lista…"
+                              value={it.text}
+                              onChange={(e) => updateDraftItem(it.id, e.target.value)}
+                            />
+                            <button className="remove-item-btn" onClick={() => removeDraftItem(it.id)} aria-label="Quitar elemento"><Trash2 size={14} /></button>
+                          </div>
+                        ))}
+                        <button className="keep-add-item" onClick={addDraftItem}><Plus size={14} /> Agregar elemento</button>
+                      </div>
+                    )}
+
+                    {/* Colores, categoría y (si aplica) los datos de la canción quedan
+                        escondidos detrás de este botón por default, para que el editor
+                        se vea ligero tanto si estás escribiendo como si no. */}
+                    <button
+                      className="keep-more-toggle"
+                      onClick={() => setNoteMoreOpen((v) => !v)}
+                      aria-label="Mostrar u ocultar colores y categoría"
+                    >
+                      <span
+                        className="keep-more-swatch"
+                        style={{ background: noteColorHex(noteDraftColor, dark) || "var(--paper)" }}
+                      />
+                      <span>Colores y categoría{noteDraftLabel ? ` · ${noteDraftLabel}` : ""}</span>
+                      {noteMoreOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </button>
+
+                    {noteMoreOpen && (
+                      <>
+                        <div className="swatch-row">
+                          {NOTE_COLOR_OPTIONS.map((c) => (
+                            <button
+                              key={c}
+                              className={`swatch ${noteDraftColor === c ? "selected" : ""}`}
+                              style={{ background: noteColorHex(c, dark) || "var(--paper)" }}
+                              onClick={() => setNoteDraftColor(c)}
+                              aria-label={c}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="filter-row" style={{ marginBottom: 0 }}>
+                          {NOTE_CATEGORIES.map((cat) => (
+                            <button
+                              key={cat}
+                              className={`filter-chip ${noteDraftLabel === cat ? "active" : ""}`}
+                              onClick={() => setNoteDraftLabel(noteDraftLabel === cat ? "" : cat)}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                          <input
+                            className="keep-custom-label-input"
+                            placeholder="Otra etiqueta…"
+                            value={NOTE_CATEGORIES.includes(noteDraftLabel) ? "" : noteDraftLabel}
+                            onChange={(e) => setNoteDraftLabel(e.target.value)}
+                          />
+                        </div>
+
+                        {noteDraftLabel === "Canciones" && (
+                          <div className="keep-music-fields">
+                            <div className="keep-music-row">
+                              <div className="keep-music-box">
+                                <span className="keep-music-label">Escala</span>
+                                <input
+                                  className="keep-music-input"
+                                  placeholder="ej. Do menor"
+                                  value={noteDraftEscala}
+                                  onChange={(e) => setNoteDraftEscala(e.target.value)}
+                                />
+                              </div>
+                              <div className="keep-music-box">
+                                <span className="keep-music-label">Tempo</span>
+                                <input
+                                  className="keep-music-input"
+                                  placeholder="ej. 128 BPM"
+                                  value={noteDraftTempo}
+                                  onChange={(e) => setNoteDraftTempo(e.target.value)}
+                                />
+                              </div>
+                            </div>
+                            <div className="keep-music-box">
+                              <span className="keep-music-label">Beat de referencia</span>

@@ -1,0 +1,230 @@
+    }
+
+    // Solo cancela las suyas (ids menores a 9000). Las de Arrancar (9001) y Enfoque (9002) se respetan.
+    const pending = await LocalNotifications.getPending();
+    const mine = pending.notifications.filter((n) => Number(n.id) < 9000);
+    if (mine.length > 0) {
+      await LocalNotifications.cancel({ notifications: mine });
+    }
+
+    let id = 1000;
+    const notifications = [];
+
+    const musicProjects = loadLocal("unpaso_music_projects", []);
+    const uniTasks = loadLocal("unpaso_uni_tasks", []).filter((t) => !t.done);
+    const pendingPool = [
+      ...musicProjects.map((p) => `Avanza en tu proyecto "${p.name}"`),
+      ...uniTasks.map((t) => `Pendiente de la universidad: "${t.title}"`),
+      ...STEP_POOL.slice(0, 10).map((s) => s.step),
+    ];
+
+    const randomCount = 3;
+    for (let i = 0; i < randomCount; i++) {
+      const hour = randInt(10, 21);
+      const minute = randInt(0, 59);
+      const body = pendingPool.length > 0 ? pickRandom(pendingPool) : "¿Ya avanzaste algo hoy? Un paso pequeño cuenta.";
+      notifications.push({
+        id: id++,
+        title: "TDNight",
+        body,
+        schedule: { on: { hour, minute }, allowWhileIdle: true },
+      });
+    }
+
+    const meds = loadLocal("unpaso_medications", []);
+    meds.forEach((m) => {
+      const [h, mm] = m.time.split(":").map(Number);
+      notifications.push({
+        id: id++,
+        title: "Hora de tu medicamento",
+        body: `Toma tu ${m.name}`,
+        schedule: { on: { hour: h, minute: mm }, allowWhileIdle: true, repeats: true },
+      });
+    });
+
+    const mealTimes = loadLocal("unpaso_meal_times", DEFAULT_MEAL_TIMES);
+    Object.entries(mealTimes).forEach(([meal, time]) => {
+      const [h, mm] = time.split(":").map(Number);
+      const nh = (h + 1) % 24;
+      notifications.push({
+        id: id++,
+        title: "¿Ya comiste?",
+        body: `Registra si ya tuviste tu ${MEAL_LABELS[meal].toLowerCase()}`,
+        schedule: { on: { hour: nh, minute: mm }, allowWhileIdle: true, repeats: true },
+      });
+    });
+
+    // Recordatorio diario de registrar el ánimo (una vez al día, en la noche).
+    notifications.push({
+      id: id++,
+      title: "¿Cómo te fue hoy?",
+      body: "Tómate 5 segundos para registrar tu estado de ánimo.",
+      schedule: { on: { hour: 21, minute: 0 }, allowWhileIdle: true, repeats: true },
+    });
+
+    musicProjects.forEach((p) => {
+      const dl = deadlineInfo(p.deadline);
+      const prog = progressInfo(p.lastProgress);
+      if (dl && dl.urgent) {
+        notifications.push({
+          id: id++,
+          title: "Entrega próxima",
+          body: `"${p.name}" ${dl.text.toLowerCase()} — ${prog.toLowerCase()}`,
+          schedule: { at: new Date(Date.now() + 60 * 60 * 1000) },
+        });
+      }
+    });
+
+    if (notifications.length > 0) {
+      await LocalNotifications.schedule({ notifications });
+    }
+  } catch (e) {
+    // El plugin de notificaciones no está disponible en este entorno (ej. navegador de escritorio),
+    // o algo falló al programarlas — ahora al menos queda un rastro en la consola.
+    console.error("No se pudieron programar las notificaciones:", e);
+  }
+}
+
+// ===================================================================
+// APP
+// ===================================================================
+
+export default function App() {
+  const [tab, setTab] = useState("inicio");
+  const [backTab, setBackTab] = useState("inicio"); // a dónde regresa "Atrás" en las pantallas internas
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Navega recordando la pestaña principal de origen (si sales de una pestaña principal a una pantalla interna).
+  const go = (t) => { if (MAIN_TABS.includes(tab) && !MAIN_TABS.includes(t)) setBackTab(tab); setTab(t); };
+  const goBack = () => setTab(backTab);
+  useEffect(() => { migrarPendientes(); }, []); // importa lo que ya tenías en Universidad/Producción a "tdnight_pendientes" (una sola vez)
+  const [greeting] = useState(() => pickRandom(GREETINGS));
+  const [dark, setDark] = useState(() => loadLocal("tdnight_dark_v2", true));
+
+  const dailyStored = loadLocal("unpaso_daily", null);
+  const dailyValid = dailyStored && dailyStored.date === todayKey();
+
+  // --- Inicio: siguiente paso ---
+  const [current, setCurrent] = useState(STEP_POOL[0]);
+  const [recentTasks, setRecentTasks] = useState([STEP_POOL[0].task]);
+  const [completedToday, setCompletedToday] = useState(dailyValid ? dailyStored.completedToday : 0);
+  const [celebrate, setCelebrate] = useState(false);
+
+  const advanceStep = () => {
+    const next = pickNext(recentTasks);
+    setCurrent(next);
+    setRecentTasks((prev) => [next.task, ...prev].slice(0, 10));
+  };
+
+  const markDone = () => {
+    setCelebrate(true);
+    setCompletedToday((c) => c + 1);
+    setTimeout(() => {
+      setCelebrate(false);
+      advanceStep();
+    }, 1100);
+  };
+
+  const shuffleStep = () => advanceStep();
+
+  // --- Aviso automático de guardado ---
+  // Cada vez que guardas una nota, una nota rápida o un audio, la app lee de
+  // vuelta lo que quedó en el almacenamiento del teléfono y lo compara con lo
+  // que hay en pantalla. Muestra un aviso verde si coincide o uno rojo con el
+  // motivo si algo falló. Reemplaza a los botones de "Verificar guardado".
+  const [saveToast, setSaveToast] = useState(null);
+  const saveToastTimerRef = useRef(null);
+  const verifyRef = useRef({ notes: false });
+  const showSaveToast = (ok, text) => {
+    clearTimeout(saveToastTimerRef.current);
+    setSaveToast({ ok, text, id: Date.now() });
+    saveToastTimerRef.current = setTimeout(() => setSaveToast(null), ok ? 3000 : 12000);
+  };
+
+  // Respaldo automático en la nube (si está conectado): al abrir y al salir de la app.
+  useEffect(() => {
+    let alive = true;
+    const run = async () => {
+      const r = await autoBackupIfDue();
+      if (alive && r && r.error) showSaveToast(false, `☁️ No se pudo respaldar en la nube: ${r.error}`);
+    };
+    const t = setTimeout(run, 4000);
+    document.addEventListener("visibilitychange", run);
+    return () => { alive = false; clearTimeout(t); document.removeEventListener("visibilitychange", run); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const verifyLocalSaved = (key, current, singular, plural) => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw === null) {
+        showSaveToast(false, `❌ No se guardó: no hay nada en el almacenamiento del teléfono.${lastSaveError ? ` Motivo: ${lastSaveError}` : ""}`);
+        return;
+      }
+      const expected = JSON.stringify(sanitizeForStorage(current));
+      if (raw === expected) {
+        const n = current.length;
+        showSaveToast(true, `✅ ${singular} guardada y verificada en el dispositivo (${n} ${n === 1 ? singular.toLowerCase() : plural} en total)`);
+      } else {
+        showSaveToast(false, `❌ Lo guardado NO coincide con lo que ves en pantalla.${lastSaveError ? ` Motivo: ${lastSaveError}` : ""}`);
+      }
+    } catch (e) {
+      showSaveToast(false, `❌ Error al verificar el guardado: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
+    }
+  };
+  // Guarda la lista de audios y verifica que el nuevo audio realmente quedó.
+  const persistAudioNotes = (updated, newId) => {
+    localforage.setItem(AUDIO_NOTES_KEY, sanitizeForStorage(updated))
+      .then(() => (newId ? localforage.getItem(AUDIO_NOTES_KEY) : null))
+      .then((saved) => {
+        if (!newId) return;
+        const found = Array.isArray(saved) && saved.some((a) => a.id === newId);
+        if (found) showSaveToast(true, `✅ Audio guardado y verificado en el dispositivo (${saved.length} en total)`);
+        else showSaveToast(false, "❌ El audio NO quedó guardado en el dispositivo.");
+      })
+      .catch((e) => {
+        console.error("No se pudo guardar el audio en el dispositivo:", e);
+        showSaveToast(false, `❌ No se pudo guardar el audio: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
+      });
+  };
+
+  // --- Captura rápida ---
+  // Las ideas rápidas de Captura ya no tienen almacenamiento aparte: se guardan
+  // como notas normales con la categoría "Capturado" (ver saveThought).
+  const [draft, setDraft] = useState("");
+  // micSupported = si el reconocimiento de voz en vivo (dictado) está disponible.
+  // OJO: esto es aparte de si se puede grabar audio — el audio se graba igual
+  // aunque esto sea false, nada más no se transcribe en vivo.
+  const [micSupported, setMicSupported] = useState(true);
+  const transcriptRef = useRef("");
+
+  // --- Notas de voz: graba audio real (plugin nativo) + transcribe al mismo tiempo ---
+  const AUDIO_NOTES_KEY = "unpaso_audio_notes";
+  const [audioNotes, setAudioNotes] = useState([]);
+  const [isRecording, setIsRecording] = useState(false);
+
+  useEffect(() => {
+    SpeechRecognition.available()
+      .then(({ available }) => setMicSupported(!!available))
+      .catch(() => setMicSupported(false));
+
+    // Por si la app se desmonta a media grabación, no dejamos listeners colgados.
+    return () => { SpeechRecognition.removeAllListeners().catch(() => {}); };
+  }, []);
+
+  const audioRef = useRef([]);
+  const audiosReady = useRef(Promise.resolve());
+  useEffect(() => {
+    audiosReady.current = localforage.getItem(AUDIO_NOTES_KEY).then((saved) => {
+      if (Array.isArray(saved)) { audioRef.current = saved; setAudioNotes(saved); }
+    }).catch((e) => console.error("No se pudieron cargar los audios guardados:", e));
+  }, []);
+
+  // Aplica un cambio a la lista de audios y la guarda. Es la ÚNICA puerta para cambiarla.
+  const applyAudios = (fn) => {
+    const next = fn(audioRef.current);
+    audioRef.current = next;
+    setAudioNotes(next);
+    return next;
+  };
+  // Igual, pero primero espera a que terminen de cargar los audios guardados (si grababas muy rápido al abrir,
+  // antes se podía pisar la lista guardada) y verifica que el audio nuevo quedó guardado.
+  const mutateAudios = async (fn, newId) => {
+    await audiosReady.current;

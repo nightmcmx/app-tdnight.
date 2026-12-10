@@ -1,0 +1,239 @@
+      if (log.includes(iso)) { streak++; d.setDate(d.getDate() - 1); } else break;
+    }
+  }
+
+  return (
+    <>
+      <div className="duration-chips" style={{ flexWrap: "wrap", justifyContent: "center", marginBottom: 16 }}>
+        {Object.keys(EXERCISE_ROUTINES).map((key) => (
+          <button key={key} className={`chip ${goal === key ? "active" : ""}`} onClick={() => setGoal(key)}>
+            {EXERCISE_ROUTINES[key].label}
+          </button>
+        ))}
+      </div>
+
+      <div className="progress-hero" style={{ marginBottom: 16 }}>
+        <div className="progress-number">{streak}</div>
+        <div className="stat-label">días seguidos</div>
+      </div>
+
+      <div className="notes-list">
+        {routine.items.map((item, i) => (
+          <div className="thought-item" key={i}><span>{item}</span></div>
+        ))}
+      </div>
+
+      <button className="new-note-btn" style={{ marginTop: 16 }} onClick={markDoneToday} disabled={doneToday}>
+        {doneToday ? "Ya hiciste ejercicio hoy" : "Marcar rutina de hoy"}
+      </button>
+    </>
+  );
+}
+
+function SuenoPanel() {
+  const [entries, setEntries] = useState(() => loadLocal("unpaso_sleep_log", []));
+  useEffect(() => { saveLocal("unpaso_sleep_log", entries); }, [entries]);
+  const [bedtime, setBedtime] = useState("23:00");
+  const [waketime, setWaketime] = useState("07:00");
+
+  const computeHours = (bed, wake) => {
+    const [bh, bm] = bed.split(":").map(Number);
+    const [wh, wm] = wake.split(":").map(Number);
+    let start = bh * 60 + bm;
+    let end = wh * 60 + wm;
+    if (end <= start) end += 24 * 60;
+    return Math.round(((end - start) / 60) * 10) / 10;
+  };
+
+  const addEntry = () => {
+    const hours = computeHours(bedtime, waketime);
+    setEntries((e) => [{ id: Date.now(), bedtime, waketime, hours }, ...e].slice(0, 30));
+  };
+  const removeEntry = (id) => setEntries((e) => e.filter((x) => x.id !== id));
+
+  const avg = entries.length > 0
+    ? Math.round((entries.slice(0, 7).reduce((s, e) => s + e.hours, 0) / Math.min(entries.length, 7)) * 10) / 10
+    : null;
+
+  return (
+    <>
+      <div className="note-editor" style={{ marginBottom: 16 }}>
+        <div className="note-body-row">
+          <div style={{ flex: 1 }}>
+            <p className="focus-caption" style={{ margin: "0 0 4px 0" }}>Te dormiste</p>
+            <input className="note-title-input" type="time" value={bedtime} onChange={(e) => setBedtime(e.target.value)} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <p className="focus-caption" style={{ margin: "0 0 4px 0" }}>Despertaste</p>
+            <input className="note-title-input" type="time" value={waketime} onChange={(e) => setWaketime(e.target.value)} />
+          </div>
+        </div>
+        <button className="editor-btn primary" onClick={addEntry}>Guardar noche</button>
+      </div>
+
+      {avg !== null && (
+        <div className="progress-hero" style={{ marginBottom: 16 }}>
+          <div className="progress-number">{avg}h</div>
+          <div className="stat-label">promedio últimos días</div>
+        </div>
+      )}
+
+      <div className="notes-list">
+        {entries.length === 0 && <p className="empty-state">Registra tu primera noche para ver tu historial.</p>}
+        {entries.map((e) => (
+          <div className="thought-item" key={e.id}>
+            <span>{e.bedtime} — {e.waketime} · {e.hours}h</span>
+            <button onClick={() => removeEntry(e.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const MOODS = [
+  { value: 1, emoji: "😞", label: "Muy mal" },
+  { value: 2, emoji: "😕", label: "Mal" },
+  { value: 3, emoji: "😐", label: "Normal" },
+  { value: 4, emoji: "🙂", label: "Bien" },
+  { value: 5, emoji: "😄", label: "Muy bien" },
+];
+
+function EstadoAnimoPanel({ onCalma }) {
+  const [entries, setEntries] = useState(() => loadLocal("unpaso_mood_log", []));
+  useEffect(() => { saveLocal("unpaso_mood_log", entries); }, [entries]);
+  const [draftNote, setDraftNote] = useState("");
+  const [showCalma, setShowCalma] = useState(false);
+
+  // Registrar es de un solo toque: tocar un emoji guarda de inmediato
+  // (con la nota que hayas escrito, si escribiste algo).
+  const logMood = (value) => {
+    setEntries((e) => [{ id: Date.now(), value, note: draftNote.trim(), dateISO: todayISO(), ts: Date.now() }, ...e]);
+    setDraftNote("");
+    setShowCalma(value <= 2);
+  };
+  const removeEntry = (id) => setEntries((e) => e.filter((x) => x.id !== id));
+
+  const todayEntries = entries.filter((e) => e.dateISO === todayISO());
+  const lastToday = todayEntries[0];
+  const lastTodayMood = lastToday && MOODS.find((m) => m.value === lastToday.value);
+
+  const last7 = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    const iso = localISO(d);
+    const dayEntries = entries.filter((e) => e.dateISO === iso);
+    return { iso, weekday: d.toLocaleDateString("es-MX", { weekday: "short" }), mood: dayEntries[0]?.value || null };
+  });
+
+  return (
+    <>
+      <div className="note-editor" style={{ marginBottom: 16 }}>
+        <p className="focus-caption" style={{ margin: 0 }}>
+          {lastTodayMood ? `Hoy registraste ${lastTodayMood.emoji} ${lastTodayMood.label.toLowerCase()} — puedes registrar de nuevo si cambió` : "¿Cómo te sientes ahora?"}
+        </p>
+        <div className="mood-scale">
+          {MOODS.map((m) => (
+            <button key={m.value} className="mood-btn" onClick={() => logMood(m.value)} aria-label={m.label}>
+              <span className="mood-emoji">{m.emoji}</span>
+              <span className="mood-label">{m.label}</span>
+            </button>
+          ))}
+        </div>
+        <input
+          className="note-label-input"
+          placeholder="Nota (opcional) — se guarda al tocar un emoji"
+          value={draftNote}
+          onChange={(e) => setDraftNote(e.target.value)}
+        />
+      </div>
+
+      {showCalma && onCalma && (
+        <div className="calma-nudge">
+          <span>Gracias por registrarlo. Si hoy pesa, en Calma tienes cosas para ayudarte.</span>
+          <button className="editor-btn primary" onClick={onCalma}>Abrir Calma</button>
+        </div>
+      )}
+
+      <div className="mood-week-strip">
+        {last7.map((d) => (
+          <div key={d.iso} className="mood-week-day">
+            <span className="mood-week-emoji">{d.mood ? MOODS.find((m) => m.value === d.mood)?.emoji : "·"}</span>
+            <span className="mood-week-label">{d.weekday}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="notes-list">
+        {entries.length === 0 && <p className="empty-state">Registra tu primer estado de ánimo para ver tu historial.</p>}
+        {entries.slice(0, 30).map((e) => {
+          const mood = MOODS.find((m) => m.value === e.value);
+          return (
+            <div className="thought-item" key={e.id}>
+              <div>
+                <span>{mood?.emoji} {mood?.label}{e.note ? ` — ${e.note}` : ""}</span>
+                <div className="note-time">{timeAgo(e.ts)}</div>
+              </div>
+              <button onClick={() => removeEntry(e.id)} aria-label="Eliminar"><Trash2 size={15} /></button>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function SaludTab({ onBack, onCalma }) {
+  const [saludView, setSaludView] = useState("medicamentos");
+
+  return (
+    <>
+      <button className="game-back" onClick={onBack}><ArrowLeft size={15} /> Inicio</button>
+      <p className="greeting">Salud</p>
+      <p className="subline">Medicamentos, comidas, ejercicio, sueño y ánimo.</p>
+
+      <div className="subtab-row" style={{ flexWrap: "wrap" }}>
+        <button className={`subtab-btn ${saludView === "medicamentos" ? "active" : ""}`} onClick={() => setSaludView("medicamentos")}>Medicamentos</button>
+        <button className={`subtab-btn ${saludView === "comidas" ? "active" : ""}`} onClick={() => setSaludView("comidas")}>Comidas</button>
+        <button className={`subtab-btn ${saludView === "ejercicio" ? "active" : ""}`} onClick={() => setSaludView("ejercicio")}>Ejercicio</button>
+        <button className={`subtab-btn ${saludView === "sueno" ? "active" : ""}`} onClick={() => setSaludView("sueno")}>Sueño</button>
+        <button className={`subtab-btn ${saludView === "animo" ? "active" : ""}`} onClick={() => setSaludView("animo")}>Ánimo</button>
+      </div>
+
+      {saludView === "medicamentos" && <MedicamentosPanel />}
+      {saludView === "comidas" && <ComidasPanel />}
+      {saludView === "ejercicio" && <EjercicioPanel />}
+      {saludView === "sueno" && <SuenoPanel />}
+      {saludView === "animo" && <EstadoAnimoPanel onCalma={onCalma} />}
+    </>
+  );
+}
+
+// ===================================================================
+// Notificaciones locales (requiere @capacitor/local-notifications)
+// ===================================================================
+// Aviso de fin del bloque de Enfoque (id 9002). iOS congela los relojes de la app al bloquear la pantalla,
+// por eso el fin se programa como notificación y el tiempo se calcula con la hora real.
+const FOCUS_NOTIF_ID = 9002;
+async function scheduleFocusEnd(endsAt) {
+  try {
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: FOCUS_NOTIF_ID,
+        title: "¡Terminaste tu bloque de enfoque!",
+        body: "Buen trabajo. Toma un respiro o elige el siguiente paso.",
+        schedule: { at: new Date(endsAt), allowWhileIdle: true },
+      }],
+    });
+  } catch (e) { /* sin permiso o sin plugin: el temporizador funciona igual */ }
+}
+async function cancelFocusEnd() {
+  try { await LocalNotifications.cancel({ notifications: [{ id: FOCUS_NOTIF_ID }] }); } catch (e) { /* nada */ }
+}
+
+async function scheduleAllNotifications() {
+  try {
+    const perm = await LocalNotifications.requestPermissions();
+    if (perm.display !== "granted") {
+      console.warn("Notificaciones no programadas: permiso no concedido (", perm.display, ")");
+      return;
