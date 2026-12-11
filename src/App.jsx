@@ -9,7 +9,7 @@ import { CalmaTab, CALMA_CSS } from "./Calma";
 import { FinanzasTab, FINANZAS_CSS } from "./Finanzas";
 import { ArranqueTab, ARRANQUE_CSS } from "./Arranque";
 import { RespaldoTab, RESPALDO_CSS, autoBackupIfDue } from "./Respaldo";
-import { syncNotes } from "./notesSync";
+import { syncNotes, triggerAutosave, cancelAutosave } from "./notesSync";
 import { syncAudios } from "./audioSync";
 import { CierreTab, CIERRE_CSS } from "./Cierre";
 import { LIST_TEMPLATES } from "./Plantillas";
@@ -817,22 +817,17 @@ export default function App() {
 
   const shuffleStep = () => advanceStep();
 
-  // --- Aviso automático de guardado ---
-  // Cada vez que guardas una nota, una nota rápida o un audio, la app lee de
-  // vuelta lo que quedó en el almacenamiento del teléfono y lo compara con lo
-  // que hay en pantalla. Muestra un aviso verde si coincide o uno rojo con el
-  // motivo si algo falló. Reemplaza a los botones de "Verificar guardado".
-  const [saveToast, setSaveToast] = useState(null);
-  const saveToastTimerRef = useRef(null);
-  const verifyRef = useRef({ notes: false });
-  const showSaveToast = (ok, text) => {
-    // Los OK dejaron de mostrarse (el CSS los esconde) — ya se guarda solo y
-    // no hace falta anunciarlo en pantalla. Los errores salen como una
-    // pastilla discreta abajo, 3 segundos.
-    if (ok) { setSaveToast(null); return; }
-    clearTimeout(saveToastTimerRef.current);
-    setSaveToast({ ok, text, id: Date.now() });
-    saveToastTimerRef.current = setTimeout(() => setSaveToast(null), 3000);
+  // --- Sync status indicator (minimal dot in navbar) ---
+  // Estados: "idle" (nada), "syncing" (subiendo), "synced" (confirmado), "error" (fallo).
+  // Se usa en lugar del toast intrusivo. El punto aparece en la barra de navegación inferior.
+  const [syncStatus, setSyncStatus] = useState("idle"); // "idle" | "syncing" | "synced" | "error"
+  const syncTimerRef = useRef(null);
+  const setSyncStatusTimed = (status, timeout = 2000) => {
+    setSyncStatus(status);
+    clearTimeout(syncTimerRef.current);
+    if (status !== "idle") {
+      syncTimerRef.current = setTimeout(() => setSyncStatus("idle"), timeout);
+    }
   };
 
   // Respaldo automático en la nube (si está conectado): al abrir y al salir de la app.
@@ -840,7 +835,7 @@ export default function App() {
     let alive = true;
     const run = async () => {
       const r = await autoBackupIfDue();
-      if (alive && r && r.error) showSaveToast(false, `☁️ No se pudo respaldar en la nube: ${r.error}`);
+      if (alive && r && r.error) setSyncStatusTimed("error", 3000);
     };
     const t = setTimeout(run, 4000);
     document.addEventListener("visibilitychange", run);
@@ -850,18 +845,17 @@ export default function App() {
     try {
       const raw = window.localStorage.getItem(key);
       if (raw === null) {
-        showSaveToast(false, `❌ No se guardó: no hay nada en el almacenamiento del teléfono.${lastSaveError ? ` Motivo: ${lastSaveError}` : ""}`);
+        setSyncStatusTimed("error", 3000);
         return;
       }
       const expected = JSON.stringify(sanitizeForStorage(current));
       if (raw === expected) {
-        const n = current.length;
-        showSaveToast(true, `✅ ${singular} guardada y verificada en el dispositivo (${n} ${n === 1 ? singular.toLowerCase() : plural} en total)`);
+        setSyncStatusTimed("synced");
       } else {
-        showSaveToast(false, `❌ Lo guardado NO coincide con lo que ves en pantalla.${lastSaveError ? ` Motivo: ${lastSaveError}` : ""}`);
+        setSyncStatusTimed("error", 3000);
       }
     } catch (e) {
-      showSaveToast(false, `❌ Error al verificar el guardado: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
+      setSyncStatusTimed("error", 3000);
     }
   };
   // Guarda la lista de audios y verifica que el nuevo audio realmente quedó.
@@ -871,12 +865,12 @@ export default function App() {
       .then((saved) => {
         if (!newId) return;
         const found = Array.isArray(saved) && saved.some((a) => a.id === newId);
-        if (found) showSaveToast(true, `✅ Audio guardado y verificado en el dispositivo (${saved.length} en total)`);
-        else showSaveToast(false, "❌ El audio NO quedó guardado en el dispositivo.");
+        if (found) setSyncStatusTimed("synced");
+        else setSyncStatusTimed("error", 3000);
       })
       .catch((e) => {
         console.error("No se pudo guardar el audio en el dispositivo:", e);
-        showSaveToast(false, `❌ No se pudo guardar el audio: ${e?.name || "error"}${e?.message ? " — " + e.message : ""}`);
+        setSyncStatusTimed("error", 3000);
       });
   };
 
@@ -1065,6 +1059,7 @@ export default function App() {
   const runNotesSync = async () => {
     if (notesSyncingRef.current) return null;
     notesSyncingRef.current = true;
+    setSyncStatusTimed("syncing", 0); // no auto-hide while syncing
     try {
       const snapshot = notesSyncRef.current;
       const r = await syncNotes(snapshot, (merged) => {
@@ -1073,7 +1068,8 @@ export default function App() {
         setNotes(merged);
         return true;
       });
-      if (r && r.error && r.notify) showSaveToast(false, `☁️ No se pudieron sincronizar las notas: ${r.error}`);
+      if (r && r.error && r.notify) setSyncStatusTimed("error", 3000);
+      else setSyncStatusTimed("synced");
       return r;
     } finally {
       notesSyncingRef.current = false;
@@ -1086,11 +1082,13 @@ export default function App() {
     const poll = setInterval(() => { if (document.visibilityState === "visible") runNotesSync(); }, 90000);
     return () => { clearTimeout(t); clearInterval(poll); document.removeEventListener("visibilitychange", onVis); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Subir los cambios a los ~20 s de editar, sin esperar a cerrar la app.
+  // Debounced autosave: ~2s después de la última edición, sincroniza con la nube si está configurada.
   useEffect(() => {
     if (skipSyncRef.current) { skipSyncRef.current = false; return undefined; }
-    const t = setTimeout(runNotesSync, 20000);
-    return () => clearTimeout(t);
+    // Captura la versión actual de runNotesSync para evitar dependencias cíclicas
+    const run = () => runNotesSync();
+    triggerAutosave(run);
+    return () => cancelAutosave();
   }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { saveLocal("unpaso_notes_simple", sanitizeForStorage(notes)); }, [notes]);
   useEffect(() => {
@@ -1626,9 +1624,7 @@ export default function App() {
           const day = todayKey();
           if (loadLocal("tdnight_widget_warn_day", "") !== day) {
             saveLocal("tdnight_widget_warn_day", day);
-            showSaveToast(false, res.reason === "no_app_group"
-              ? "⚠️ Widget de notas: iOS no dio acceso compartido (App Group), así que no puede mostrar tus notas. Los atajos (Juegos, Nueva nota) sí funcionan."
-              : `⚠️ Widget de notas: no se pudo sincronizar (${res.reason || "error"}).`);
+            setSyncStatusTimed("error", 4000);
           }
         }
       } catch (e) {
@@ -1683,6 +1679,7 @@ export default function App() {
     return () => {
       document.removeEventListener("visibilitychange", flushNow);
       window.removeEventListener("pagehide", flushNow);
+      cancelAutosave();
     };
   }, []);
 
@@ -1690,47 +1687,40 @@ export default function App() {
 
   return (
     <div className={`page ${dark ? "dark" : ""}`}>
-      {saveToast && (
-        <div key={saveToast.id} className={`save-toast ${saveToast.ok ? "ok" : "error"}`} onClick={() => setSaveToast(null)} role="status">
-          {saveToast.text}
-        </div>
-      )}
       <style>{`
         :root {
-          --paper: #F5F0FF;
-          --ink: #1E1236;
-          --ink-soft: #6B5C8A;
-          --sage: #7C3AED;
-          --sage-dark: #5B21B6;
-          --coral: #BE185D;
-          --mist: #D9CFF2;
-          --amber: #8A5A00;
-          --line: #DCD0F2;
+          --paper: #F2F2F7;
+          --ink: #1C1C1E;
+          --ink-soft: #8E8E93;
+          --sage: #34C759;
+          --sage-dark: #248A3D;
+          --coral: #FF3B30;
+          --mist: #E5E5EA;
+          --amber: #FF9500;
+          --line: rgba(60, 60, 67, 0.12);
           --surface: #FFFFFF;
-          --accent-strong: #5B21B6;
-          --backdrop: #E9E0FA;
+          --accent-strong: #7C3AED;
+          --backdrop: #F2F2F7;
           --ios-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
-          --cream: #F4F1EA;
-          --cream-ink: #140E21;
-          --hairline: rgba(30, 18, 54, 0.08);
-          --bar-bg: rgba(245, 240, 255, 0.78);
+          --hairline: rgba(60, 60, 67, 0.18);
+          --bar-bg: rgba(255, 255, 255, 0.85);
         }
 
         .page.dark {
-          --paper: #0D0914;
-          --ink: #EEE7FF;
-          --ink-soft: #9B92B0;
-          --sage: #7C3CF8;
-          --sage-dark: #5B21B6;
-          --coral: #FF7A9C;
-          --mist: #CDBEF2;
-          --amber: #F2C879;
-          --line: rgba(196,181,253,0.18);
-          --surface: #171222;
-          --accent-strong: #C4B5FD;
-          --backdrop: #0D0914;
-          --hairline: rgba(255, 255, 255, 0.07);
-          --bar-bg: rgba(13, 9, 20, 0.72);
+          --paper: #000000; /* OLED Black */
+          --ink: #F2F2F7;
+          --ink-soft: #8E8E93;
+          --sage: #30D158;
+          --sage-dark: #248A3D;
+          --coral: #FF453A;
+          --mist: #1C1C1E;
+          --amber: #FF9F0A;
+          --line: rgba(235, 235, 245, 0.12);
+          --surface: #1C1C1E; /* iOS Dark Card */
+          --accent-strong: #A78BFA;
+          --backdrop: #000000;
+          --hairline: rgba(235, 235, 245, 0.18);
+          --bar-bg: rgba(28, 28, 30, 0.85);
         }
 
         * { box-sizing: border-box; }
@@ -1855,11 +1845,7 @@ export default function App() {
         .search-input::placeholder { color: var(--ink-soft); opacity: 0.8; }
         .view-toggle-btn { flex-shrink: 0; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
-        .save-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 99999; border-radius: 999px; padding: 7px 14px; font-family: var(--ios-font); font-size: 12px; font-weight: 600; line-height: 1.2; box-shadow: 0 6px 18px rgba(0,0,0,0.18); animation: saveToastIn 0.18s ease-out; max-width: 85%; pointer-events: none; opacity: 0.94; }
-        .save-toast.ok { display: none; }
-        .save-toast.error { background: rgba(179,38,30,0.92); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-        @keyframes saveToastIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 0.94; transform: translate(-50%, 0); } }
-        .snackbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
+                .snackbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
         .snackbar button { display: flex; align-items: center; gap: 5px; background: none; border: none; color: var(--accent-strong); font-weight: 700; font-size: 13px; cursor: pointer; }
 
         .note-checklist-preview { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
@@ -2011,9 +1997,15 @@ export default function App() {
         .task-progress-btn { align-self: flex-start; background: var(--sage); color: #F7F4EC; border: none; border-radius: 12px; padding: 8px 14px; font-family: var(--ios-font); font-weight: 600; font-size: 12.5px; cursor: pointer; }
         .meal-time-row { display: flex; align-items: center; gap: 10px; }
 
-        .navbar { display: flex; flex-shrink: 0; padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left)); background: var(--bar-bg); border-top: 0.5px solid var(--hairline); }
+        .navbar { display: flex; flex-shrink: 0; padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left)); background: var(--bar-bg); border-top: 0.5px solid var(--hairline); align-items: center; }
         .nav-btn { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 49px; padding: 4px 0; cursor: pointer; color: var(--ink-soft); font-size: 10px; font-weight: 500; }
         .nav-btn.active { color: var(--accent-strong); }
+        .sync-dot { width: 8px; height: 8px; border-radius: 50%; margin-left: 8px; flex-shrink: 0; transition: background 0.2s ease, opacity 0.2s ease, transform 0.2s ease; }
+        .sync-dot.idle { background: transparent; }
+        .sync-dot.syncing { background: var(--sage); animation: sync-pulse 1s ease-in-out infinite; }
+        .sync-dot.synced { background: var(--sage); }
+        .sync-dot.error { background: var(--coral); }
+        @keyframes sync-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.2); } }
 
         /* Tipografía nativa de iOS en TODA la app (va al final a propósito). Las pantallas internas aún declaran 'Fraunces'/'Sora'
            (que ya no se descargan: la app funciona 100% sin conexión); esta regla las unifica sin editar cada archivo.
@@ -2347,7 +2339,7 @@ export default function App() {
           {tab === "respaldo" && <RespaldoTab onBack={goBack} onSyncNotes={runNotesSync} onSyncAudios={runAudioSync} audioCount={audioNotes.length} />}
           {tab === "arranque" && <ArranqueTab onBack={goBack} onCalma={() => setTab("calma")} />}
           {tab === "finanzas" && <FinanzasTab onBack={goBack} />}
-          {tab === "asistente" && <AsistenteTab onBack={goBack} onGo={(t) => setTab(t)} notas={asistenteNotas} onToast={showSaveToast} />}
+          {tab === "asistente" && <AsistenteTab onBack={goBack} onGo={(t) => setTab(t)} notas={asistenteNotas} onToast={(ok, text) => setSyncStatusTimed(ok ? "synced" : "error", 3000)} />}
           {tab === "pausa" && <PausaTab onBack={goBack} onGo={(t) => setTab(t)} />}
           {tab === "cierre" && <CierreTab onBack={goBack} onSaveChecklist={saveChecklistNote} />}
 
@@ -2464,6 +2456,7 @@ export default function App() {
           <button className={`nav-btn ${navActive === "captura" ? "active" : ""}`} onClick={() => setTab("captura")}><Mic size={19} />Captura</button>
           <button className={`nav-btn ${navActive === "enfoque" ? "active" : ""}`} onClick={() => setTab("enfoque")}><TimerIcon size={19} />Enfoque</button>
           <button className={`nav-btn ${navActive === "progreso" ? "active" : ""}`} onClick={() => setTab("progreso")}><Sparkles size={19} />Progreso</button>
+          <div className={`sync-dot ${syncStatus}`} aria-hidden="true" />
         </div>
 
         {settingsOpen && (

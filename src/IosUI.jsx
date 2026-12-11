@@ -131,30 +131,30 @@ export function AjustesSheet({ dark, onToggleDark, onOpenRespaldo, onClose, vers
 
 export const IOS_CSS = `
         /* ---------- iOS kit ---------- */
-        .ios-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); margin: 0 4px 8px 4px; }
-        .ios-tiles { flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 20px 0; }
+        .ios-label { font-size: 13px; font-weight: 600; letter-spacing: -0.08px; text-transform: uppercase; color: var(--ink-soft); margin: 0 16px 6px 16px; }
+        .ios-tiles { flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 16px 20px 16px; }
         .shortcut-card {
-          background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 20px;
+          background: var(--surface); border: 0.5px solid var(--border); border-radius: 16px;
           padding: 16px 14px; min-height: 96px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
           cursor: pointer; text-align: left; color: var(--ink); transition: opacity 0.15s ease;
         }
         .shortcut-card:active { opacity: 0.7; }
-        .shortcut-card svg { color: var(--accent-strong); }
+        .shortcut-card svg { color: var(--accent); }
         .shortcut-title { font-size: 15px; font-weight: 600; color: var(--ink); }
-        .shortcut-sub { font-size: 12px; line-height: 1.35; color: var(--ink-soft); }
+        .shortcut-sub { font-size: 13px; line-height: 1.35; color: var(--ink-soft); }
 
-        .ios-group { margin: 0 0 22px 0; flex-shrink: 0; }
+        .ios-group { margin: 0 16px 22px 16px; flex-shrink: 0; }
         .ios-top-gap { height: 22px; flex-shrink: 0; }
-        .ios-list { background: var(--surface); border: 0.5px solid var(--hairline); border-radius: 20px; overflow: hidden; }
-        .ios-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; background: none; border: none; color: var(--ink); text-align: left; cursor: pointer; position: relative; }
-        .ios-row:active:not(:disabled):not(.static) { background: rgba(124,60,248,0.14); }
+        .ios-list { background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; overflow: hidden; }
+        .ios-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 16px; background: none; border: none; color: var(--ink); text-align: left; cursor: pointer; position: relative; }
+        .ios-row:active:not(:disabled):not(.static) { background: rgba(0,0,0,0.04); }
         .ios-row + .ios-row::before { content: ""; position: absolute; top: 0; left: 56px; right: 0; height: 0.5px; background: var(--hairline); }
-        .ios-row-ic { width: 30px; height: 30px; border-radius: 9px; background: rgba(124,60,248,0.2); color: var(--accent-strong); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-        .ios-row-ic svg { color: var(--accent-strong); }
+        .ios-row-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-bg); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+        .ios-row-ic svg { color: var(--accent); }
         .ios-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-        .ios-row-text b { font-size: 15px; font-weight: 500; }
-        .ios-row-text small { font-size: 12px; color: var(--ink-soft); }
-        .ios-chev { color: var(--ink-soft); opacity: 0.7; flex-shrink: 0; }
+        .ios-row-text b { font-size: 16px; font-weight: 400; }
+        .ios-row-text small { font-size: 13px; color: var(--ink-soft); }
+        .ios-chev { color: var(--ink-tertiary); opacity: 0.7; flex-shrink: 0; }
         .ios-row.placeholder { cursor: default; opacity: 0.6; }
         .ios-row.placeholder .ios-row-ic { background: transparent; border: 1px dashed var(--ink-soft); color: var(--ink-soft); }
 

@@ -1,111 +1,195 @@
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  /* Escala de colores iOS Nativo - Modo Claro */
+  --system-bg: #F2F2F7;
+  --system-grouped-bg: #F2F2F7;
+  --surface: #FFFFFF;
+  --surface-secondary: #F8F8FC;
+  --surface-elevated: #FFFFFF;
+  --border: rgba(60, 60, 67, 0.12);
+  --hairline: rgba(60, 60, 67, 0.18);
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --ink: #1C1C1E;
+  --text-h: #000000;
+  --ink-soft: #8E8E93;
+  --ink-tertiary: #C7C7CC;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
+  --accent: #7C3AED;
+  --accent-strong: #6D28D9;
+  --accent-bg: rgba(124, 58, 237, 0.08);
+  --accent-border: rgba(124, 58, 237, 0.3);
+
+  --sage: #34C759;
+  --coral: #FF3B30;
+  --amber: #FF9500;
+  --sky: #007AFF;
+
+  --glass-bg: rgba(255, 255, 255, 0.75);
+  --glass-border: rgba(255, 255, 255, 0.4);
+  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+
+  /* Tipografía SF Pro & iOS Native */
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro", system-ui, sans-serif;
+  --heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+  font: 16px/1.45 var(--sans);
+  letter-spacing: -0.2px;
   color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  color: var(--ink);
+  background: var(--system-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+    --system-bg: #000000; /* OLED Black */
+    --system-grouped-bg: #000000;
+    --surface: #1C1C1E; /* iOS Dark Card */
+    --surface-secondary: #2C2C2E;
+    --surface-elevated: #2C2C2E;
+    --border: rgba(235, 235, 245, 0.12);
+    --hairline: rgba(235, 235, 245, 0.18);
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+    --ink: #F2F2F7;
+    --text-h: #FFFFFF;
+    --ink-soft: #8E8E93;
+    --ink-tertiary: #48484A;
+
+    --accent: #A78BFA;
+    --accent-strong: #C4B5FD;
+    --accent-bg: rgba(167, 139, 250, 0.15);
+    --accent-border: rgba(167, 139, 250, 0.4);
+
+    --sage: #30D158;
+    --coral: #FF453A;
+    --amber: #FF9F0A;
+    --sky: #0A84FF;
+
+    --glass-bg: rgba(28, 28, 30, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
+    --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.2);
   }
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input, textarea, [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  min-height: 44px; /* iOS Minimum Touch Area */
+}
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   margin: 0;
+  padding: 0;
+  background: var(--system-bg);
+  color: var(--ink);
+  overflow-x: hidden;
+  font-family: var(--sans);
+  /* Safe Area handling */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
+  width: 100%;
   margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
+  background: var(--system-bg);
+  position: relative;
 }
 
-h1,
-h2 {
+/* Listas Agrupadas estilo iOS Settings */
+.ios-list {
+  background: var(--surface);
+  border-radius: 12px;
+  margin: 16px;
+  overflow: hidden;
+  list-style: none;
+  padding: 0;
+}
+
+.ios-item {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  min-height: 44px;
+  position: relative;
+}
+
+.ios-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 16px; /* Inset hairline */
+  right: 0;
+  height: 0.5px;
+  background: var(--hairline);
+}
+
+.ios-item:active {
+  background: var(--surface-secondary);
+}
+
+/* Tipografía escalada estilo iOS */
+h1, h2, h3, h4 {
   font-family: var(--heading);
-  font-weight: 500;
+  font-weight: 700;
   color: var(--text-h);
+  letter-spacing: -0.4px;
+  margin: 0;
 }
 
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  font-size: 34px;
+  line-height: 1.15;
 }
+
 h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.3px;
 }
+
+h3 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 p {
   margin: 0;
 }
 
-code,
-.counter {
+code, .counter {
   font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--text-h);
 }
 
 code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  font-size: 14px;
+  padding: 3px 6px;
+  background: var(--surface-secondary);
 }

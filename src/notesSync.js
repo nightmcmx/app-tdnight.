@@ -16,6 +16,40 @@ export const NOTES_FILE = "tdnight-notas.json";
 export const SYNC_KEY = "tdnight_notes_sync"; // { base: { id: hash }, lastAt, lastError, errToastAt }
 const TOMB_MAX_AGE = 60 * 24 * 60 * 60 * 1000;
 const ERR_TOAST_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTOSAVE_DELAY_MS = 2000; // debounce ~2s después de la última edición
+
+// Debounced autosave state (module-level so it persists across renders)
+let autosaveTimer = null;
+let autosavePending = false;
+
+/**
+ * Debounced autosave trigger — call after any note edit.
+ * Triggers syncNotes ~2s after the last call.
+ * @param {Function} runSync - async function that runs syncNotes with current notes
+ */
+export function triggerAutosave(runSync) {
+  autosavePending = true;
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(async () => {
+    autosaveTimer = null;
+    if (!autosavePending) return;
+    autosavePending = false;
+    try {
+      await runSync();
+    } catch (e) {
+      console.debug("Autosave sync skipped:", e?.message || e);
+    }
+  }, AUTOSAVE_DELAY_MS);
+}
+
+/**
+ * Cancel any pending autosave (e.g., on unmount).
+ */
+export function cancelAutosave() {
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+  autosavePending = false;
+}
 
 function hashStr(str) {
   let h = 5381;

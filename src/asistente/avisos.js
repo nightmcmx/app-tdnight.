@@ -2,6 +2,7 @@
 // Ids propios: 9100 (micro-paso), 9101 (plan de hoy, 19:30), 9110–9139 (recordatorios pedidos al chat).
 // No chocan con scheduleAllNotifications (solo cancela ids < 9000) ni con 9001/9002/9010-9041/9050/9060.
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { K, leer, escribir, instantanea } from "./datos";
 import { planAvisos, ID_MICRO, ID_NOCHE, TOPE_DIARIO } from "./proactivo";
 import { isoLocal } from "./fechas";
@@ -13,11 +14,17 @@ async function conPermiso() {
   return !!(r && r.display === "granted");
 }
 
+// Haptic feedback ligero — falla en silencio si el plugin no está disponible.
+async function hapticLight() {
+  try { await Haptics.impact({ style: ImpactStyle.Light }); } catch { /* nada */ }
+}
+
 export async function programarAviso({ id, at, title, body }) {
   try {
     if (!(await conPermiso())) return false;
     await LocalNotifications.cancel({ notifications: [{ id }] });
     await LocalNotifications.schedule({ notifications: [{ id, title, body, schedule: { at, allowWhileIdle: true } }] });
+    await hapticLight(); // feedback táctil al programar aviso
     return true;
   } catch (e) { console.error("Asistente: no se pudo programar el aviso", e); return false; }
 }
@@ -35,6 +42,7 @@ export async function avisosDeProactividad(now = new Date()) {
     const lista = cfg.avisos === false ? [] : planAvisos(instantanea(now), cfg, hist).filter((a) => (hist[a.dia] || 0) < TOPE_DIARIO);
     for (const a of lista) { if (await programarAviso(a)) prog[a.id] = { dia: a.dia, at: a.at.getTime() }; }
     escribir(K.avisos, { ...reg, prog, hist });
+    await hapticLight(); // feedback táctil al recalcular avisos proactivos
     return lista.length;
   } catch (e) { console.error("Asistente: avisos", e); return 0; }
 }
