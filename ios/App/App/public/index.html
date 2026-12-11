@@ -1,15 +1,45 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>mi-app-tdah</title>
-    <script type="module" crossorigin src="/assets/index-hp4fDFsc.js"></script>
+    <title>TDNight</title>
+    <style>#boot-error{color:#ffb4b4;white-space:pre-wrap;word-break:break-word;z-index:999999;background:#1a0000;padding:60px 24px 24px;font-family:-apple-system,monospace;font-size:13px;line-height:1.5;display:none;position:fixed;inset:0;overflow:auto}</style>
+    <script>
+      // Red de seguridad: si algo truena en JavaScript antes de que React
+      // logre dibujar la pantalla, esto lo muestra EN LA PANTALLA en vez de
+      // dejarla en negro sin explicación — como no hay forma de conectar
+      // Safari Web Inspector sin una Mac, esta es la única manera de ver
+      // qué está pasando realmente.
+      function showBootError(title, detail) {
+        var el = document.getElementById("boot-error");
+        if (!el) return;
+        el.style.display = "block";
+        el.textContent = title + "\n\n" + detail;
+      }
+      window.addEventListener("error", function (e) {
+        showBootError(
+          "⚠️ Error de JavaScript al cargar:",
+          (e.message || "(sin mensaje)") + "\n" +
+          (e.filename || "") + ":" + (e.lineno || "") + ":" + (e.colno || "") +
+          (e.error && e.error.stack ? "\n\n" + e.error.stack : "")
+        );
+      });
+      window.addEventListener("unhandledrejection", function (e) {
+        var reason = e.reason;
+        showBootError(
+          "⚠️ Promesa rechazada sin manejar:",
+          (reason && reason.stack) ? reason.stack : String(reason)
+        );
+      });
+    </script>
+    <script type="module" crossorigin src="/assets/index-Da8_xn1c.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-W7wSyTde.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-nqMpL4T3.css">
+    <link rel="stylesheet" crossorigin href="/assets/index-BI0PpgdC.css">
   <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script></head>
   <body>
     <div id="root"></div>
+    <div id="boot-error"></div>
   </body>
 </html>

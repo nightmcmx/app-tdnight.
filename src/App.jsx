@@ -822,6 +822,7 @@ export default function App() {
   // Se usa en lugar del toast intrusivo. El punto aparece en la barra de navegación inferior.
   const [syncStatus, setSyncStatus] = useState("idle"); // "idle" | "syncing" | "synced" | "error"
   const syncTimerRef = useRef(null);
+  const verifyRef = useRef({ notes: false });
   const setSyncStatusTimed = (status, timeout = 2000) => {
     setSyncStatus(status);
     clearTimeout(syncTimerRef.current);
