@@ -103,6 +103,7 @@
     </array>
 
     <!-- Enlaces de los widgets: tdnight://juegos, tdnight://notas, tdnight://nueva-nota, tdnight://nota/ID -->
+    <!-- Google OAuth para iOS: com.googleusercontent.apps.{CLIENT_ID sin .apps.googleusercontent.com} -->
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -111,6 +112,14 @@
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>tdnight</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.googleusercontent.apps.740302816826</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>com.googleusercontent.apps.740302816826</string>
             </array>
         </dict>
     </array>

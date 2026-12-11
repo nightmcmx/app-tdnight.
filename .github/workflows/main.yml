@@ -50,11 +50,20 @@ jobs:
           fi
           ruby scripts/add_widget_target.rb ios/App/App.xcodeproj
 
-      - name: Restore project if widget step failed
-        if: steps.widget.outcome == 'failure'
+      - name: Integrate native bridge (TDNightBridgePlugin + widget bundle)
+        id: focus
+        continue-on-error: true
+        run: |
+          if ! ruby -e "require 'xcodeproj'" 2>/dev/null; then
+            gem install xcodeproj --no-document --user-install
+          fi
+          ruby scripts/add_focus_integration.rb
+
+      - name: Restore project if widget/focus step failed
+        if: steps.widget.outcome == 'failure' || steps.focus.outcome == 'failure'
         run: |
           cp /tmp/project.pbxproj.orig ios/App/App.xcodeproj/project.pbxproj
-          echo "⚠️ No se pudieron agregar los widgets; se compila la app sin ellos." >> "$GITHUB_STEP_SUMMARY"
+          echo "⚠️ No se pudieron agregar los widgets/puente nativo; se compila la app sin ellos." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install CocoaPods dependencies
         run: |
