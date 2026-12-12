@@ -206,7 +206,7 @@ const NOTE_COLOR_OPTIONS = ["none", "sage", "coral", "amber", "mist", "rose", "s
 // "Capturado" es donde caen las ideas rápidas y texto de la pestaña Captura:
 // ahora son notas normales con esta categoría.
 const CAPTURED_LABEL = "Capturado";
-const NOTE_CATEGORIES = [CAPTURED_LABEL, "Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas", "Archivadas"];
+const NOTE_CATEGORIES = [CAPTURED_LABEL, "Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas"];
 
 function noteColorHex(key, dark) {
   const map = {
@@ -1748,7 +1748,7 @@ export default function App() {
   const navActive = MAIN_TABS.includes(tab) ? tab : backTab;
 
   return (
-    <div className="page">
+    <div className={`page ${dark ? "dark" : ""}`}>
       <style>{`
         :root {
           /* TDNight — Tema Oscuro Morado Profundo (unificado con index.css) */
@@ -1766,10 +1766,10 @@ export default function App() {
           --accent-border: rgba(139, 92, 246, 0.35);
           --accent-glow: rgba(139, 92, 246, 0.4);
 
-          --sage: #22C55E;
-          --sage-strong: #16A34A;
-          --sage-bg: rgba(34, 197, 94, 0.15);
-          --sage-border: rgba(34, 197, 94, 0.3);
+          --sage: #7C3AED;
+          --sage-strong: #8B5CF6;
+          --sage-bg: rgba(124, 58, 237, 0.15);
+          --sage-border: rgba(124, 58, 237, 0.3);
 
           --coral: #EF4444;
           --coral-strong: #DC2626;
@@ -1834,6 +1834,11 @@ export default function App() {
           background: var(--system-bg);
           font-family: var(--sans);
           color: var(--ink);
+        }
+
+        .page.dark {
+          --system-bg: #0d0914;
+          --paper: #1a1425;
         }
 
         .phone {
