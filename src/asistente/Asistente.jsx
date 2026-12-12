@@ -2,7 +2,7 @@
 // Props: onBack(), onGo(tab), notas:{lista(), mutar(fn)}, onToast(ok, texto)
 import { useState, useEffect, useRef, useMemo } from "react";
 import { ArrowLeft, Send, Settings, Plus, ChevronDown, Trash2, Bell, BellOff } from "lucide-react";
-import { crearMotor } from "./motor";
+import { crearRazonador } from "./razonador";
 import { K, leer, escribir, instantanea, cargarChats, upsertChat, activarChat, quitarChat, guardarChats, mensajesGuardables, tieneMensajeTuyo, tituloDeChat, idChatNuevo } from "./datos";
 import { patrones } from "./proactivo";
 import { avisosDeProactividad, programarAviso, cancelarAviso } from "./avisos";
@@ -56,7 +56,7 @@ export function AsistenteTab({ onBack, onGo, notas, onToast }) {
   const [chats, setChats] = useState(inicial.est); const chatsRef = useRef(inicial.est);
   const [chatId, setChatId] = useState(inicial.id); const [msgs, setMsgs] = useState(inicial.msgs);
   const [panel, setPanel] = useState(false); const [aBorrar, setABorrar] = useState(null); const avisoHist = useRef(false);
-  const motor = useMemo(() => crearMotor({
+  const motor = useMemo(() => crearRazonador({
     ahora: () => new Date(),
     notas: { lista: () => refs.current.notas.lista(), mutar: (fn) => refs.current.notas.mutar(fn) },
     abrir: (t) => refs.current.onGo(t),
