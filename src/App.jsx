@@ -127,41 +127,70 @@ function usePersistentNumber(key, initial) {
 
 // ---------- Inicio: pasos ----------
 const STEP_POOL = [
-  { task: "Organizar el cuarto", step: "Levántate y recoge 3 cosas del piso. Nada más." },
-  { task: "Responder correos", step: "Abre el correo más reciente y contesta solo ese." },
-  { task: "Lavar los trastes", step: "Lava 5 platos. Los demás esperan." },
-  { task: "Tarea pendiente", step: "Abre el documento y escribe una sola oración." },
-  { task: "Hacer ejercicio", step: "Ponte los tenis. Eso es todo por ahora." },
-  { task: "Pagar recibos", step: "Busca un solo recibo y ábrelo." },
-  { task: "Llamar al doctor", step: "Guarda el número en tu teléfono. La llamada es después." },
-  { task: "Limpiar la cocina", step: "Guarda 3 cosas en su lugar." },
-  { task: "Ordenar el clóset", step: "Cuelga una sola prenda que esté tirada." },
-  { task: "Vaciar la bandeja de entrada", step: "Borra 5 correos que no sirvan." },
-  { task: "Doblar la ropa limpia", step: "Dobla solo 3 prendas." },
-  { task: "Sacar la basura", step: "Amarra la bolsa. Sacarla es el siguiente paso." },
-  { task: "Regar las plantas", step: "Riega la planta más cercana a ti." },
-  { task: "Actualizar el calendario", step: "Anota un solo pendiente que tengas en la cabeza." },
-  { task: "Leer un libro pendiente", step: "Abre el libro y lee media página." },
-  { task: "Estudiar para un examen", step: "Repasa un solo concepto, en voz alta." },
-  { task: "Escribir un mensaje pendiente", step: "Abre el chat y escribe la primera línea." },
-  { task: "Organizar el escritorio", step: "Quita 3 cosas que no deberían estar ahí." },
-  { task: "Preparar comida", step: "Saca los ingredientes para una sola cosa." },
-  { task: "Tomar agua", step: "Llena un vaso y bébelo ahora." },
-  { task: "Hacer la cama", step: "Estira solo la sábana de arriba." },
-  { task: "Respaldar archivos", step: "Copia una sola carpeta importante." },
-  { task: "Organizar fotos del celular", step: "Borra 5 fotos borrosas o repetidas." },
-  { task: "Revisar finanzas", step: "Abre tu app del banco y mira el saldo, nada más." },
-  { task: "Actualizar el currículum", step: "Cambia una sola línea desactualizada." },
-  { task: "Practicar un instrumento", step: "Toca una escala, nada más." },
-  { task: "Meditar", step: "Cierra los ojos y respira profundo 5 veces." },
-  { task: "Escribir en un diario", step: "Escribe una sola frase de cómo te sientes hoy." },
-  { task: "Organizar cables", step: "Acomoda un solo cable suelto." },
-  { task: "Revisar mensajes pendientes", step: "Contesta un solo mensaje directo." },
-  { task: "Planear el día siguiente", step: "Escribe la primera cosa que quieres hacer mañana." },
-  { task: "Cambiar sábanas", step: "Quita solo la funda de almohada." },
-  { task: "Organizar la despensa", step: "Acomoda 3 cosas en su lugar." },
-  { task: "Enviar un correo importante", step: "Escribe solo el asunto del correo." },
-  { task: "Ordenar el buró", step: "Quita todo lo que no debería estar ahí." },
+  // ==== MÚSICA / PRODUCCIÓN (FL Studio / Audio) ====
+  { task: "Producción musical", step: "Abre tu proyecto en FL Studio sin comprometerte a terminarlo. Solo míralo 2 min." },
+  { task: "Producción musical", step: "Limpia y consolida 1 pista vocal: corta silencios, fades, y guárdala." },
+  { task: "Producción musical", step: "Ajusta niveles del bus/beat: sube/baja 1-2 dB lo que más te chirría." },
+  { task: "Producción musical", step: "Exporta un bounce rápido de referencia (16-bit WAV) para escuchar en el celular." },
+  { task: "Producción musical", step: "Escribe 4 compases o una idea melódica en Notes / papel. Nada de abrir el DAW." },
+  { task: "Producción musical", step: "Organiza 1 carpeta de samples: borra duplicados o renombra lo que uses mucho." },
+  { task: "Producción musical", step: "Prueba 1 preset nuevo en tu synth favorito y graba 30 seg de improvisación." },
+  { task: "Producción musical", step: "Revisa la cadena de master: ¿el limiter está muy fuerte? Afloja 1 dB." },
+  { task: "Producción musical", step: "Haz backup de tu proyecto actual a la nube / disco externo (arrastra y suelta)." },
+  { task: "Producción musical", step: "Elige 1 reference track y compárala 30 seg con tu mix (solo niveles, no EQ)." },
+
+  // ==== FOTO / VIDEO / WEB ====
+  { task: "Foto / Video / Web", step: "Haz backup de los clips y fotos del día a la nube / disco (arrastra la carpeta DCIM)." },
+  { task: "Foto / Video / Web", step: "Corta los primeros 15 seg de tu mejor clip para TikTok / Reels (cap cut / InShot)." },
+  { task: "Foto / Video / Web", step: "Revisa sincronía de subtítulos en 1 video: reproduce 30 seg y ajusta si hace falta." },
+  { task: "Foto / Video / Web", step: "Avanza 1 bloque de tu diseño web: header, hero, o una sección CSS (15 min)." },
+  { task: "Foto / Video / Web", step: "Selecciona 3 fotos del día y edítalas solo con exposición/contraste (Lightroom/Snapseed)." },
+  { task: "Foto / Video / Web", step: "Sube 1 reel/TikTok programado: elige portada, copy, hashtags y dale a programar." },
+  { task: "Foto / Video / Web", step: "Revisa analytics de tu último post: anota 1 insight en Notes (qué funcionó)." },
+  { task: "Foto / Video / Web", step: "Limpia 10 capturas de pantalla viejas de la galería." },
+  { task: "Foto / Video / Web", step: "Actualiza 1 plugin / dependencia de tu proyecto web (npm update o similar)." },
+  { task: "Foto / Video / Web", step: "Escribe 3 ideas de contenido para la semana en tu app de notas." },
+
+  // ==== UNIVERSIDAD / ESTUDIO ====
+  { task: "Universidad / Estudio", step: "Abre el doc / apuntes de la materia pendiente. Solo ábrelo, no leas aún." },
+  { task: "Universidad / Estudio", step: "Resume 1 párrafo de la lectura en tus palabras (máx 3 líneas)." },
+  { task: "Universidad / Estudio", step: "Revisa fechas de entrega en tu calendario / syllabus: anota las 3 más cercanas." },
+  { task: "Universidad / Estudio", step: "Haz 1 flashcard (Anki/Quizlet/papel) del concepto que más se te olvida." },
+  { task: "Universidad / Estudio", step: "Escribe la estructura (esqueleto) de ese ensayo/tarea: intro, 3 puntos, conclusión." },
+  { task: "Universidad / Estudio", step: "Busca 1 video de 5-10 min en YouTube sobre el tema que te cuesta y míralo a 1.5x." },
+  { task: "Universidad / Estudio", step: "Repasa 5 tarjetas de Anki / Quizlet. Solo 5." },
+  { task: "Universidad / Estudio", step: "Envía 1 duda concreta a tu profe / grupo de estudio (WhatsApp/email)." },
+  { task: "Universidad / Estudio", step: "Organiza 1 carpeta de Drive / Notion de la materia: renombra archivos sueltos." },
+  { task: "Universidad / Estudio", step: "Programa 1 bloque de estudio de 25 min para mañana (calendario/alarma)." },
+
+  // ==== TALLER / TÉCNICO / FINANZAS ====
+  { task: "Taller / Técnico", step: "Revisa tu lista de piezas o diagnóstico eléctrico pendiente: marca lo urgente." },
+  { task: "Taller / Técnico", step: "Registra 1 gasto o ingreso del día en Finanzas (app/hoja/excel). Solo 1." },
+  { task: "Taller / Técnico", step: "Ordena 1 cajón / bandeja de herramientas: tira lo roto, agrupa lo suelto." },
+  { task: "Taller / Técnico", step: "Mide / verifica 1 valor (voltaje, resistencia, presión) que tengas pendiente." },
+  { task: "Taller / Técnico", step: "Haz foto a 1 factura / ticket importante y guárdala en la nube / app Finanzas." },
+  { task: "Taller / Técnico", step: "Escribe la siguiente acción concreta para ese proyecto técnico (ej: 'comprar relé 12V')." },
+  { task: "Taller / Técnico", step: "Revisa saldo de cuentas y tarjetas: anota si hay algo raro (30 seg)." },
+
+  // ==== AUTOCUIDADO / TDAH / SALUD ====
+  { task: "Autocuidado / TDAH", step: "Bebe 1 vaso de agua AHORA o revisa si es hora de tu meds / comida." },
+  { task: "Autocuidado / TDAH", step: "Toma 5 min de pausa sensorial: pantalla apagada, ojos cerrados, respira." },
+  { task: "Autocuidado / TDAH", step: "Usa 'Arrancar' 5 min en lo que más llevas postergando (botón naranja abajo)." },
+  { task: "Autocuidado / TDAH", step: "Si estás saturado/a: abre 'Calma' y elige 1 herramienta (respiración, grounding, sonido)." },
+  { task: "Autocuidado / TDAH", step: "Levántate y estira brazos/cuello 30 seg. Cambia de postura." },
+  { task: "Autocuidado / TDAH", step: "Revisa tu hora de dormir objetivo: pon alarma para empezar a desconectar." },
+  { task: "Autocuidado / TDAH", step: "Escribe 1 cosa que hiciste bien hoy (aunque sea minúscula)." },
+  { task: "Autocuidado / TDAH", step: "Pon tu celular en 'No molestar' / modo enfoque por 20 min." },
+  { task: "Autocuidado / TDAH", step: "Haz 1 micro-ejercicio: 10 sentadillas, 10 flexiones de pared, o camina 2 min." },
+
+  // ==== GENERALES / HOGAR / VIDA (para variedad) ====
+  { task: "Hogar / Vida", step: "Recoge 3 cosas que estén fuera de lugar en la habitación donde estás." },
+  { task: "Hogar / Vida", step: "Lava 5 platos / vasos. Los demás esperan." },
+  { task: "Hogar / Vida", step: "Haz la cama: estira solo la sábana de arriba." },
+  { task: "Hogar / Vida", step: "Saca la basura si la bolsa está llena (amárrala y déjala en la puerta)." },
+  { task: "Hogar / Vida", step: "Responde 1 mensaje / WhatsApp que tengas pendiente desde ayer." },
+  { task: "Hogar / Vida", step: "Borra 5 capturas de pantalla / fotos borrosas de la galería." },
+  { task: "Hogar / Vida", step: "Anota 1 cosa que necesitas comprar (supermercado / ferretería / app)." },
 ];
 
 const DURATIONS = [10, 25, 45];
@@ -177,17 +206,17 @@ const NOTE_COLOR_OPTIONS = ["none", "sage", "coral", "amber", "mist", "rose", "s
 // "Capturado" es donde caen las ideas rápidas y texto de la pestaña Captura:
 // ahora son notas normales con esta categoría.
 const CAPTURED_LABEL = "Capturado";
-const NOTE_CATEGORIES = [CAPTURED_LABEL, "Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas"];
+const NOTE_CATEGORIES = [CAPTURED_LABEL, "Canciones", "Tiktoks", "Escuela", "Cosas Extra", "Cartas para Fer", "Cosas Románticas", "Archivadas"];
 
 function noteColorHex(key, dark) {
   const map = {
     none: null,
-    sage: dark ? "#2B2150" : "#E6DCFB",
-    coral: dark ? "#442338" : "#FBDDE8",
-    amber: dark ? "#3F3220" : "#F6E7C6",
-    mist: dark ? "#252A4A" : "#E0E3F7",
-    rose: dark ? "#4A2147" : "#F3D9F0",
-    sky: dark ? "#1F3345" : "#D9EAF6",
+    sage: dark ? "#1A3D2E" : "#DCFCE7",      // Verde suave sobre fondo morado
+    coral: dark ? "#4A1A1A" : "#FEF2F2",      // Rojo suave
+    amber: dark ? "#3D341A" : "#FFFBEB",      // Ámbar suave
+    mist: dark ? "#1E1A3A" : "#EDE9FE",       // Violeta muy suave (combina con tema)
+    rose: dark ? "#3A1A35" : "#FDF2F8",       // Rosa suave
+    sky: dark ? "#1A2D3D" : "#EFF6FF",        // Azul suave
   };
   return map[key] || null;
 }
@@ -236,6 +265,7 @@ function AudioNoteItem({ nota, onDelete }) {
 // Utilidades de fecha compartidas
 // ===================================================================
 const GREETINGS = [
+  // Bienvenidas cálidas y variadas (rotan al abrir la app)
   { title: "Hola 👋", sub: "Solo te vamos a pedir una cosa a la vez." },
   { title: "Qué bueno verte", sub: "Un paso a la vez, sin prisa." },
   { title: "Hola de nuevo", sub: "Aquí seguimos, sin presión." },
@@ -246,6 +276,37 @@ const GREETINGS = [
   { title: "Aquí estás", sub: "Eso ya es un buen comienzo." },
   { title: "Hola ✨", sub: "No hay prisa, solo el siguiente paso." },
   { title: "Buen momento para entrar", sub: "Vamos viendo qué sigue." },
+  // Nuevas — perfiladas a tu día a día
+  { title: "Hola, productor 🎹", sub: "¿Hoy abres FL o solo escuchas referencias?" },
+  { title: "Buenos días 📸", sub: "¿Backup de clips o primer corte para Reels?" },
+  { title: "Hola, estudiante 📚", sub: "Un párrafo, una flashcard, una fecha. Lo que toque." },
+  { title: "Qué tal en el taller 🔧", sub: "¿Pieza urgente? ¿Gasto del día? Una cosa chiquita." },
+  { title: "Hola 💜", sub: "¿Agua? ¿Meds? ¿5 min de pausa? Tú eliges." },
+  { title: "Bienvenido al estudio 🎧", sub: "Hoy: consolidar 1 vocal, ajustar 1 bus, o solo abrir el proyecto." },
+  { title: "Hola creador 🎬", sub: "Subtítulos, portada, analytics… elige 1 y listo." },
+  { title: "Buen día 📝", sub: "Ese examen / tarea: abre el doc, lee 1 párrafo." },
+  { title: "Hola de noche 🌙", sub: "Si hoy pesa, 'Arrancar' 5 min o 'Calma'. Sin culpa." },
+  { title: "Qué tal 🌱", sub: "Un micro-paso en música, video, estudio, taller o salud. Solo 1." },
+  { title: "Hola ✨", sub: "Hoy no hay que 'terminar' nada. Solo empezar lo que importe." },
+  { title: "Bienvenido 🎯", sub: "Tu foco hoy: ______. (Tú lo completas con 1 paso)." },
+  { title: "Hola 🤝", sub: "Estás aquí. Eso ya cuenta. ¿Qué sigue, chiquito?" },
+  { title: "Qué bueno que abriste la app", sub: "Cero culpa por lo de ayer. Hoy es hoy." },
+  { title: "Hola 🫶", sub: "Tu versión de hoy no tiene que parecerse a la de ayer." },
+  // Extras para rotación más rica (sin repetir en la misma sesión)
+  { title: "Hola, compositor 🎵", sub: "¿4 compases? ¿1 sample nuevo? ¿Solo abrir FL?" },
+  { title: "Buenos días, editor 🎞️", sub: "Primeros 15 seg, subtítulos, o portada. Elige uno." },
+  { title: "Hola, investigador 🔍", sub: "Un párrafo, una fecha, una flashcard. Lo que salga." },
+  { title: "Qué tal, manos 🛠️", sub: "Esa pieza, ese gasto, ese medidor. 1 cosa concreta." },
+  { title: "Hola, versión de hoy 🌱", sub: "Agua, meds, estirar, 'Arrancar' o 'Calma'. Sin exigencia." },
+  { title: "Bienvenido al caos ordenado 📦", sub: "Backup, limpiar galería, responder 1 mensaje. Micro-paso." },
+  { title: "Hola 🌙", sub: "Si el día viene denso: 'Arrancar' 5 min o 'Calma'. Tú mandas." },
+  { title: "Qué tal 🎯", sub: "Hoy tu foco es ______. Escríbelo con 1 paso chiquito." },
+  { title: "Hola 🤗", sub: "Ayer ya pasó. Hoy cuentas tú. ¿Empezamos?" },
+  { title: "Buen día ✨", sub: "No hace falta 'terminar'. Basta con 'empezar'." },
+  { title: "Hola, tú 💜", sub: "Tu ritmo. Tus reglas. Un paso a la vez." },
+  { title: "Qué bueno que estás aquí 🌿", sub: "Cero culpa. Cero presión. Solo el siguiente micro-paso." },
+  { title: "Hola de nuevo 🎧", sub: "¿Hoy tocas música, video, estudio, taller o salud?" },
+  { title: "Bienvenido 🫶", sub: "Lo que hagas hoy, aunque sea minúsculo, ya vale." },
 ];
 
 function localISO(d) {
@@ -1687,41 +1748,80 @@ export default function App() {
   const navActive = MAIN_TABS.includes(tab) ? tab : backTab;
 
   return (
-    <div className={`page ${dark ? "dark" : ""}`}>
+    <div className="page">
       <style>{`
         :root {
-          --paper: #F2F2F7;
-          --ink: #1C1C1E;
-          --ink-soft: #8E8E93;
-          --sage: #34C759;
-          --sage-dark: #248A3D;
-          --coral: #FF3B30;
-          --mist: #E5E5EA;
-          --amber: #FF9500;
-          --line: rgba(60, 60, 67, 0.12);
-          --surface: #FFFFFF;
-          --accent-strong: #7C3AED;
-          --backdrop: #F2F2F7;
-          --ios-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
-          --hairline: rgba(60, 60, 67, 0.18);
-          --bar-bg: rgba(255, 255, 255, 0.85);
-        }
+          /* TDNight — Tema Oscuro Morado Profundo (unificado con index.css) */
+          --bg-base: #090512;
+          --bg-elevated: #140D24;
+          --bg-card: #1E1338;
+          --bg-input: #23183A;
+          --border-subtle: rgba(168, 85, 247, 0.22);
+          --border-hairline: rgba(168, 85, 247, 0.12);
+          --border-focus: rgba(168, 85, 247, 0.45);
 
-        .page.dark {
-          --paper: #000000; /* OLED Black */
-          --ink: #F2F2F7;
-          --ink-soft: #8E8E93;
-          --sage: #30D158;
-          --sage-dark: #248A3D;
-          --coral: #FF453A;
-          --mist: #1C1C1E;
-          --amber: #FF9F0A;
-          --line: rgba(235, 235, 245, 0.12);
-          --surface: #1C1C1E; /* iOS Dark Card */
-          --accent-strong: #A78BFA;
-          --backdrop: #000000;
-          --hairline: rgba(235, 235, 245, 0.18);
-          --bar-bg: rgba(28, 28, 30, 0.85);
+          --accent: #8B5CF6;
+          --accent-strong: #C084FC;
+          --accent-bg: rgba(139, 92, 246, 0.18);
+          --accent-border: rgba(139, 92, 246, 0.35);
+          --accent-glow: rgba(139, 92, 246, 0.4);
+
+          --sage: #22C55E;
+          --sage-strong: #16A34A;
+          --sage-bg: rgba(34, 197, 94, 0.15);
+          --sage-border: rgba(34, 197, 94, 0.3);
+
+          --coral: #EF4444;
+          --coral-strong: #DC2626;
+          --coral-bg: rgba(239, 68, 68, 0.15);
+          --coral-border: rgba(239, 68, 68, 0.3);
+
+          --amber: #F59E0B;
+          --amber-strong: #D97706;
+          --amber-bg: rgba(245, 158, 11, 0.15);
+          --amber-border: rgba(245, 158, 11, 0.3);
+
+          --sky: #3B82F6;
+          --sky-strong: #2563EB;
+          --sky-bg: rgba(59, 130, 246, 0.15);
+          --sky-border: rgba(59, 130, 246, 0.3);
+
+          --ink: #F1EDF7;
+          --ink-soft: #A59BB8;
+          --ink-muted: #6B5E8C;
+          --ink-on-accent: #0A0414;
+
+          --surface: var(--bg-card);
+          --surface-secondary: var(--bg-elevated);
+          --surface-elevated: var(--bg-card);
+          --system-bg: var(--bg-base);
+          --system-grouped-bg: var(--bg-base);
+          --border: var(--border-subtle);
+          --hairline: var(--border-hairline);
+
+          --glass-bg: rgba(30, 19, 56, 0.85);
+          --glass-border: rgba(168, 85, 247, 0.18);
+          --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.35);
+          --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.15);
+          --shadow-elevated: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2);
+          --bar-bg: rgba(20, 13, 36, 0.9);
+          --bar-border: rgba(168, 85, 247, 0.15);
+
+          /* Tipografía SF Pro & iOS Native */
+          --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro", system-ui, sans-serif;
+          --heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", system-ui, sans-serif;
+          --mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+          font: 16px/1.45 var(--sans);
+          letter-spacing: -0.2px;
+          color-scheme: dark;
+          color: var(--ink);
+          background: var(--system-bg);
+          font-synthesis: none;
+          text-rendering: optimizeLegibility;
+          -webkit-font-smoothing: antialiased;
+          -moz-osx-font-smoothing: grayscale;
+          -webkit-tap-highlight-color: transparent;
         }
 
         * { box-sizing: border-box; }
@@ -1731,10 +1831,9 @@ export default function App() {
           height: 100dvh;
           width: 100%;
           overflow: hidden;
-          background: var(--backdrop);
-          font-family: var(--ios-font);
+          background: var(--system-bg);
+          font-family: var(--sans);
           color: var(--ink);
-          transition: background 0.3s ease, color 0.3s ease;
         }
 
         .phone {

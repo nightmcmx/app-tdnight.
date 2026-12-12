@@ -11,14 +11,59 @@ import { ArrowLeft, Trash2, Heart } from "lucide-react";
 import { loadLocal, saveLocal, todayISO, localISO, pickRandom } from "./helpers";
 
 const BLOCKERS = [
-  { id: "abruma", label: "Me abruma", tip: "Es demasiado grande. No hagas “la tarea”: haz solo el primer pedacito.", starters: ["Abrir el archivo o la libreta", "Escribir el título", "Anotar 3 cosas que faltan"] },
-  { id: "empezar", label: "No sé por dónde empezar", tip: "Empieza por lo más fácil o lo más obvio, no por lo “correcto”. Mejor empezar mal que no empezar.", starters: ["Escribir qué es lo primero que se me ocurre", "Hacer la parte más fácil", "Juntar lo que necesito"] },
-  { id: "aburre", label: "Me aburre", tip: "Hazlo más llevadero: pon música, cambia de lugar o conviértelo en un reto contra el reloj.", starters: ["Poner mi música y sentarme", "Cambiarme de lugar", "Ver cuánto avanzo antes de que suene el tiempo"] },
-  { id: "miedo", label: "Miedo a hacerlo mal", tip: "Permítete un borrador feo. Después se mejora; ahora solo se arranca.", starters: ["Hacer un borrador malo a propósito", "Escribir sin corregir nada", "Hacer solo una versión rápida"] },
-  { id: "cansancio", label: "Sin energía", tip: "Hoy baja la vara: 2 minutos ya cuentan. Si estás muy bajo/a, ve primero a Calma.", starters: ["Abrirlo y mirarlo, nada más", "Hacer una sola cosa chiquita", "Ordenar un poquito el espacio"], calma: true },
-  { id: "distraigo", label: "Me distraigo con el celular", tip: "Pon el celular boca abajo o en otro lugar. Si te llega una idea o distracción, anótala y sigue.", starters: ["Dejar el celular lejos", "Cerrar las pestañas que no uso", "Ponerme audífonos"] },
+  { id: "abruma", label: "Me abruma", tip: "Es demasiado grande. No hagas “la tarea”: haz solo el primer pedacito.", starters: [
+    "Abrir el proyecto en FL Studio y solo mirarlo 2 min",
+    "Abrir el doc/hoja de la materia pendiente y solo leer el título",
+    "Abrir la carpeta de clips del día y ver qué hay",
+    "Abrir la lista de piezas/diagnóstico y marcar lo urgente",
+    "Abrir la app de Finanzas y ver el saldo (30 seg)",
+  ]},
+  { id: "empezar", label: "No sé por dónde empezar", tip: "Empieza por lo más fácil o lo más obvio, no por lo “correcto”. Mejor empezar mal que no empezar.", starters: [
+    "Escribir 4 compases o una idea melódica en Notes/papel",
+    "Escribir la estructura (esqueleto) de ese ensayo/tarea: intro, 3 puntos, conclusión",
+    "Seleccionar 3 fotos del día y editarlas solo con exposición/contraste",
+    "Escribir la siguiente acción concreta para ese proyecto técnico (ej: 'comprar relé 12V')",
+    "Anotar 1 cosa que necesitas comprar (supermercado/ferretería/app)",
+  ]},
+  { id: "aburre", label: "Me aburre", tip: "Hazlo más llevadero: pon música, cambia de lugar o conviértelo en un reto contra el reloj.", starters: [
+    "Probar 1 preset nuevo en tu synth y grabar 30 seg de impro",
+    "Buscar 1 video de 5-10 min en YouTube sobre el tema que te cuesta y mirarlo a 1.5x",
+    "Cortar los primeros 15 seg de tu mejor clip para TikTok/Reels (CapCut/InShot)",
+    "Medir/verificar 1 valor (voltaje, resistencia, presión) que tengas pendiente",
+    "Lavar 5 platos/vasos. Los demás esperan.",
+  ]},
+  { id: "miedo", label: "Miedo a hacerlo mal", tip: "Permítete un borrador feo. Después se mejora; ahora solo se arranca.", starters: [
+    "Hacer un borrador malo a propósito de esa letra/melodía",
+    "Hacer 1 flashcard (Anki/Quizlet/papel) del concepto que más se te olvida",
+    "Revisar sincronía de subtítulos en 1 video: reproducir 30 seg y ajustar si hace falta",
+    "Hacer foto a 1 factura/ticket importante y guardarla en la nube/app Finanzas",
+    "Responder 1 mensaje/WhatsApp que tengas pendiente desde ayer",
+  ]},
+  { id: "cansancio", label: "Sin energía", tip: "Hoy baja la vara: 2 minutos ya cuentan. Si estás muy bajo/a, ve primero a Calma.", starters: [
+    "Bebe 1 vaso de agua AHORA o revisa si es hora de tu meds/comida",
+    "Abrir el proyecto y solo consolidar 1 pista vocal (cortar silencios, fades)",
+    "Abrir los apuntes y resumir 1 párrafo en tus palabras (máx 3 líneas)",
+    "Registrar 1 gasto o ingreso del día en Finanzas. Solo 1.",
+    "Levántate y estira brazos/cuello 30 seg. Cambia de postura.",
+  ], calma: true },
+  { id: "distraigo", label: "Me distraigo con el celular", tip: "Pon el celular boca abajo o en otro lugar. Si te llega una idea o distracción, anótala y sigue.", starters: [
+    "Poner el celular en 'No molestar'/modo enfoque por 20 min",
+    "Cerrar las pestañas que no uso y ponerme audífonos",
+    "Poner tu celular en otro cuarto por 15 min",
+    "Ordenar 1 cajón/bandeja de herramientas: tira lo roto, agrupa lo suelto",
+    "Borrar 5 capturas de pantalla/fotos borrosas de la galería",
+  ]},
 ];
-const GENERIC_STARTERS = ["Abrir lo que necesito", "Escribir el título o la primera línea", "Hacer solo el primer pedacito"];
+const GENERIC_STARTERS = [
+  "Abrir lo que necesito y mirarlo 2 min sin comprometerme",
+  "Escribir el título o la primera línea",
+  "Hacer solo el primer pedacito (2 min)",
+  "Anotar 3 cosas que faltan para terminar esto",
+  "Juntar lo que necesito (archivos, herramientas, links)",
+  "Poner música y sentarme frente a la tarea",
+  "Cambiar de lugar o postura",
+  "Ver cuánto avanzo antes de que suene el tiempo",
+];
 const DURATIONS = [2, 5, 10, 25];
 const PRAISE = ["Ya arrancaste: lo más difícil ya pasó.", "Empezar es lo que cuenta. Lo estás haciendo.", "No tiene que salir perfecto. Solo sigue un ratito.", "Un paso a la vez es suficiente."];
 

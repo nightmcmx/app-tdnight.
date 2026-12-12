@@ -1,32 +1,59 @@
 :root {
-  /* Escala de colores iOS Nativo - Modo Claro */
-  --system-bg: #F2F2F7;
-  --system-grouped-bg: #F2F2F7;
-  --surface: #FFFFFF;
-  --surface-secondary: #F8F8FC;
-  --surface-elevated: #FFFFFF;
-  --border: rgba(60, 60, 67, 0.12);
-  --hairline: rgba(60, 60, 67, 0.18);
+  /* TDNight — Tema Oscuro Morado Profundo */
+  --bg-base: #090512;
+  --bg-elevated: #140D24;
+  --bg-card: #1E1338;
+  --bg-input: #23183A;
+  --border-subtle: rgba(168, 85, 247, 0.22);
+  --border-hairline: rgba(168, 85, 247, 0.12);
+  --border-focus: rgba(168, 85, 247, 0.45);
 
-  --ink: #1C1C1E;
-  --text-h: #000000;
-  --ink-soft: #8E8E93;
-  --ink-tertiary: #C7C7CC;
+  --accent: #8B5CF6;
+  --accent-strong: #C084FC;
+  --accent-bg: rgba(139, 92, 246, 0.18);
+  --accent-border: rgba(139, 92, 246, 0.35);
+  --accent-glow: rgba(139, 92, 246, 0.4);
 
-  --accent: #7C3AED;
-  --accent-strong: #6D28D9;
-  --accent-bg: rgba(124, 58, 237, 0.08);
-  --accent-border: rgba(124, 58, 237, 0.3);
+  --sage: #22C55E;
+  --sage-strong: #16A34A;
+  --sage-bg: rgba(34, 197, 94, 0.15);
+  --sage-border: rgba(34, 197, 94, 0.3);
 
-  --sage: #34C759;
-  --coral: #FF3B30;
-  --amber: #FF9500;
-  --sky: #007AFF;
+  --coral: #EF4444;
+  --coral-strong: #DC2626;
+  --coral-bg: rgba(239, 68, 68, 0.15);
+  --coral-border: rgba(239, 68, 68, 0.3);
 
-  --glass-bg: rgba(255, 255, 255, 0.75);
-  --glass-border: rgba(255, 255, 255, 0.4);
-  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.05);
-  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  --amber: #F59E0B;
+  --amber-strong: #D97706;
+  --amber-bg: rgba(245, 158, 11, 0.15);
+  --amber-border: rgba(245, 158, 11, 0.3);
+
+  --sky: #3B82F6;
+  --sky-strong: #2563EB;
+  --sky-bg: rgba(59, 130, 246, 0.15);
+  --sky-border: rgba(59, 130, 246, 0.3);
+
+  --ink: #F1EDF7;
+  --ink-soft: #A59BB8;
+  --ink-muted: #6B5E8C;
+  --ink-on-accent: #0A0414;
+
+  --surface: var(--bg-card);
+  --surface-secondary: var(--bg-elevated);
+  --surface-elevated: var(--bg-card);
+  --system-bg: var(--bg-base);
+  --system-grouped-bg: var(--bg-base);
+  --border: var(--border-subtle);
+  --hairline: var(--border-hairline);
+
+  --glass-bg: rgba(30, 19, 56, 0.85);
+  --glass-border: rgba(168, 85, 247, 0.18);
+  --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.15);
+  --shadow-elevated: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2);
+  --bar-bg: rgba(20, 13, 36, 0.9);
+  --bar-border: rgba(168, 85, 247, 0.15);
 
   /* Tipografía SF Pro & iOS Native */
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro", system-ui, sans-serif;
@@ -35,7 +62,7 @@
 
   font: 16px/1.45 var(--sans);
   letter-spacing: -0.2px;
-  color-scheme: light dark;
+  color-scheme: dark;
   color: var(--ink);
   background: var(--system-bg);
   font-synthesis: none;
@@ -43,38 +70,6 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --system-bg: #000000; /* OLED Black */
-    --system-grouped-bg: #000000;
-    --surface: #1C1C1E; /* iOS Dark Card */
-    --surface-secondary: #2C2C2E;
-    --surface-elevated: #2C2C2E;
-    --border: rgba(235, 235, 245, 0.12);
-    --hairline: rgba(235, 235, 245, 0.18);
-
-    --ink: #F2F2F7;
-    --text-h: #FFFFFF;
-    --ink-soft: #8E8E93;
-    --ink-tertiary: #48484A;
-
-    --accent: #A78BFA;
-    --accent-strong: #C4B5FD;
-    --accent-bg: rgba(167, 139, 250, 0.15);
-    --accent-border: rgba(167, 139, 250, 0.4);
-
-    --sage: #30D158;
-    --coral: #FF453A;
-    --amber: #FF9F0A;
-    --sky: #0A84FF;
-
-    --glass-bg: rgba(28, 28, 30, 0.78);
-    --glass-border: rgba(255, 255, 255, 0.1);
-    --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
-    --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.2);
-  }
 }
 
 *, *::before, *::after {
@@ -86,7 +81,7 @@
 input, textarea, [contenteditable="true"] {
   -webkit-user-select: text;
   user-select: text;
-  min-height: 44px; /* iOS Minimum Touch Area */
+  min-height: 44px;
 }
 
 button {
@@ -103,7 +98,6 @@ body {
   color: var(--ink);
   overflow-x: hidden;
   font-family: var(--sans);
-  /* Safe Area handling */
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
@@ -123,7 +117,8 @@ body {
 /* Listas Agrupadas estilo iOS Settings */
 .ios-list {
   background: var(--surface);
-  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
   margin: 16px;
   overflow: hidden;
   list-style: none;
@@ -142,7 +137,7 @@ body {
   content: "";
   position: absolute;
   bottom: 0;
-  left: 16px; /* Inset hairline */
+  left: 16px;
   right: 0;
   height: 0.5px;
   background: var(--hairline);
@@ -156,7 +151,7 @@ body {
 h1, h2, h3, h4 {
   font-family: var(--heading);
   font-weight: 700;
-  color: var(--text-h);
+  color: var(--ink);
   letter-spacing: -0.4px;
   margin: 0;
 }
@@ -185,7 +180,7 @@ p {
 code, .counter {
   font-family: var(--mono);
   border-radius: 6px;
-  color: var(--text-h);
+  color: var(--ink);
 }
 
 code {
@@ -193,3 +188,15 @@ code {
   padding: 3px 6px;
   background: var(--surface-secondary);
 }
+
+/* Focus visible para accesibilidad */
+:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+/* Scrollbar sutil */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-border); }

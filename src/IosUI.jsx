@@ -131,14 +131,14 @@ export function AjustesSheet({ dark, onToggleDark, onOpenRespaldo, onClose, vers
 
 export const IOS_CSS = `
         /* ---------- iOS kit ---------- */
-        .ios-label { font-size: 13px; font-weight: 600; letter-spacing: -0.08px; text-transform: uppercase; color: var(--ink-soft); margin: 0 16px 6px 16px; }
+        .ios-label { font-size: 13px; font-weight: 600; letter-spacing: -0.08px; text-transform: uppercase; color: var(--ink-muted); margin: 0 16px 6px 16px; }
         .ios-tiles { flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 16px 20px 16px; }
         .shortcut-card {
           background: var(--surface); border: 0.5px solid var(--border); border-radius: 16px;
           padding: 16px 14px; min-height: 96px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
           cursor: pointer; text-align: left; color: var(--ink); transition: opacity 0.15s ease;
         }
-        .shortcut-card:active { opacity: 0.7; }
+        .shortcut-card:active { opacity: 0.7; background: var(--surface-secondary); }
         .shortcut-card svg { color: var(--accent); }
         .shortcut-title { font-size: 15px; font-weight: 600; color: var(--ink); }
         .shortcut-sub { font-size: 13px; line-height: 1.35; color: var(--ink-soft); }
@@ -147,31 +147,32 @@ export const IOS_CSS = `
         .ios-top-gap { height: 22px; flex-shrink: 0; }
         .ios-list { background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; overflow: hidden; }
         .ios-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 16px; background: none; border: none; color: var(--ink); text-align: left; cursor: pointer; position: relative; }
-        .ios-row:active:not(:disabled):not(.static) { background: rgba(0,0,0,0.04); }
+        .ios-row:active:not(:disabled):not(.static) { background: var(--surface-secondary); }
         .ios-row + .ios-row::before { content: ""; position: absolute; top: 0; left: 56px; right: 0; height: 0.5px; background: var(--hairline); }
         .ios-row-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-bg); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
         .ios-row-ic svg { color: var(--accent); }
         .ios-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-        .ios-row-text b { font-size: 16px; font-weight: 400; }
+        .ios-row-text b { font-size: 16px; font-weight: 400; color: var(--ink); }
         .ios-row-text small { font-size: 13px; color: var(--ink-soft); }
-        .ios-chev { color: var(--ink-tertiary); opacity: 0.7; flex-shrink: 0; }
+        .ios-chev { color: var(--ink-muted); opacity: 0.7; flex-shrink: 0; }
         .ios-row.placeholder { cursor: default; opacity: 0.6; }
         .ios-row.placeholder .ios-row-ic { background: transparent; border: 1px dashed var(--ink-soft); color: var(--ink-soft); }
 
-        .ios-switch { width: 51px; height: 31px; border-radius: 999px; border: none; background: var(--line); position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.2s ease; }
+        .ios-switch { width: 51px; height: 31px; border-radius: 999px; border: none; background: var(--border-subtle); position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.2s ease; }
         .ios-switch span { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.35); transition: transform 0.2s ease; }
         .ios-switch.on { background: var(--sage); }
         .ios-switch.on span { transform: translateX(20px); }
 
-        .ios-sheet-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.45); display: flex; align-items: flex-end; animation: fadeIn 0.2s ease; }
-        .ios-sheet { width: 100%; max-height: 88dvh; overflow-y: auto; background: var(--paper); border-radius: 20px 20px 0 0; border-top: 0.5px solid var(--hairline); padding: 8px max(20px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left)); animation: iosSlideUp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
-        .ios-grabber { width: 36px; height: 5px; border-radius: 999px; background: var(--line); margin: 0 auto 10px auto; }
+        .ios-sheet-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.55); backdrop-filter: blur(4px); display: flex; align-items: flex-end; animation: fadeIn 0.2s ease; }
+        .ios-sheet { width: 100%; max-height: 88dvh; overflow-y: auto; background: var(--surface); border-radius: 20px 20px 0 0; border-top: 0.5px solid var(--border); padding: 8px max(20px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left)); animation: iosSlideUp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .ios-grabber { width: 36px; height: 5px; border-radius: 999px; background: var(--ink-muted); margin: 0 auto 10px auto; opacity: 0.4; }
         .ios-sheet-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-        .ios-sheet-top b { font-size: 17px; font-weight: 600; }
+        .ios-sheet-top b { font-size: 17px; font-weight: 600; color: var(--ink); }
         .ios-sheet-done { background: none; border: none; color: var(--accent-strong); font-size: 16px; font-weight: 600; cursor: pointer; padding: 8px 0 8px 12px; min-height: 44px; }
         .ios-brand { display: flex; align-items: center; gap: 12px; margin: 0 4px 20px 4px; }
         .ios-brand-text { display: flex; flex-direction: column; }
-        .ios-brand-text b { font-size: 17px; font-weight: 600; }
+        .ios-brand-text b { font-size: 17px; font-weight: 600; color: var(--ink); }
         .ios-brand-text small { font-size: 12px; color: var(--ink-soft); }
         @keyframes iosSlideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 `;
